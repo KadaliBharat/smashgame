@@ -348,11 +348,11 @@ export class ProjectileManager {
   _removeProjectile(index) {
     const proj = this.projectiles[index];
     this.scene.remove(proj.mesh);
-    proj.mesh.traverse((child) => {
-      if (child.isMesh && child.material) {
-        child.material.dispose();
-      }
-    });
+    if (proj.kind === 'bomb') {
+      proj.ring?.material?.dispose();
+    } else if (proj.mesh.isMesh && proj.mesh.material) {
+      proj.mesh.material.dispose();
+    }
     this.projectiles.splice(index, 1);
   }
 

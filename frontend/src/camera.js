@@ -1,5 +1,16 @@
 import * as THREE from 'three';
 
+function readTargetCoords(target) {
+  const src = target.position ? target.position : target;
+  return {
+    x: src.x || 0,
+    y: src.y || 0,
+    z: src.z || 0,
+    yaw: target.yaw || 0,
+    speed: target.speed || 0,
+  };
+}
+
 /**
  * Manages the Third-Person Chase Camera and Menu Arena Orbit Camera.
  */
@@ -41,31 +52,49 @@ export class GameCamera {
     this.camera.lookAt(this.currentLook);
   }
 
+  _computeFollowVectors(target, lookYawOffset = 0) {
+    const t = readTargetCoords(target);
+    const camYaw = t.yaw + lookYawOffset;
+    const forwardX = Math.sin(camYaw);
+    const forwardZ = Math.cos(camYaw);
+
+    const speedRatio = Math.min(Math.abs(t.speed) / 36, 1);
+    const distance = 11.5 + speedRatio * 2.2;
+    const height = 6.2 + speedRatio * 0.8;
+
+    this.desiredPos.set(
+      t.x - forwardX * distance,
+      t.y + height,
+      t.z - forwardZ * distance
+    );
+    this.desiredLook.set(
+      t.x + forwardX * 7.5,
+      t.y + 1.6,
+      t.z + forwardZ * 7.5
+    );
+  }
+
+  /**
+   * Immediately snaps the chase camera behind the kart (e.g., on match start/restart).
+   * @param {{ x?: number, y?: number, z?: number, position?: THREE.Vector3, yaw: number, speed?: number }} target
+   * @param {number} [lookYawOffset=0]
+   */
+  snapFollow(target, lookYawOffset = 0) {
+    this._computeFollowVectors(target, lookYawOffset);
+    this.currentPos.copy(this.desiredPos);
+    this.currentLook.copy(this.desiredLook);
+    this.camera.position.copy(this.currentPos);
+    this.camera.lookAt(this.currentLook);
+  }
+
   /**
    * Spring-damped chase camera tracking a target kart.
-   * @param {{ position: THREE.Vector3, yaw: number, speed: number }} target
+   * @param {{ x?: number, y?: number, z?: number, position?: THREE.Vector3, yaw: number, speed?: number }} target
    * @param {number} dt
    * @param {number} [lookYawOffset=0]
    */
   updateFollow(target, dt, lookYawOffset = 0) {
-    const camYaw = target.yaw + lookYawOffset;
-    const forwardX = Math.sin(camYaw);
-    const forwardZ = Math.cos(camYaw);
-
-    const speedRatio = Math.min(Math.abs(target.speed || 0) / 36, 1);
-    const distance = 11.5 + speedRatio * 2.2;
-    const height = 6.4 + speedRatio * 0.8;
-
-    this.desiredPos.set(
-      target.position.x - forwardX * distance,
-      target.position.y + height,
-      target.position.z - forwardZ * distance
-    );
-    this.desiredLook.set(
-      target.position.x + forwardX * 7.5,
-      target.position.y + 1.6,
-      target.position.z + forwardZ * 7.5
-    );
+    this._computeFollowVectors(target, lookYawOffset);
 
     const posAlpha = 1 - Math.exp(-9 * dt);
     const lookAlpha = 1 - Math.exp(-12 * dt);
@@ -73,7 +102,6 @@ export class GameCamera {
     this.currentPos.lerp(this.desiredPos, posAlpha);
     this.currentLook.lerp(this.desiredLook, lookAlpha);
 
-    // Clamp above ground
     if (this.currentPos.y < 2.2) {
       this.currentPos.y = 2.2;
     }

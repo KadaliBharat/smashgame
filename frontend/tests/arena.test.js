@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ARENA_HALF_SIZE, ENEMY_SPAWNS, PICKUP_PADS, PLAYER_SPAWN } from '../src/scene.js';
 import { GameCamera } from '../src/camera.js';
+import { createKartPhysicsState } from '../src/carPhysics.js';
 
 describe('Phase 1 Arena Layout & Camera', () => {
   it('defines a square arena with valid player and 4 enemy spawn points', () => {
@@ -27,11 +28,17 @@ describe('Phase 1 Arena Layout & Camera', () => {
     }
   });
 
-  it('updates camera aspect ratio cleanly on resize', () => {
+  it('updates camera aspect ratio cleanly on resize and tracks kart physics state', () => {
     const cam = new GameCamera(16 / 9);
     cam.handleResize(1280, 720);
     expect(cam.camera.aspect).toBeCloseTo(1280 / 720, 5);
     cam.handleResize(800, 600);
     expect(cam.camera.aspect).toBeCloseTo(800 / 600, 5);
+
+    const phys = createKartPhysicsState(0, 42, Math.PI);
+    cam.snapFollow(phys);
+    expect(cam.camera.position.z).toBeGreaterThan(45);
+    cam.updateFollow(phys, 1 / 60);
+    expect(Number.isFinite(cam.camera.position.x)).toBe(true);
   });
 });

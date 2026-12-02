@@ -131,6 +131,7 @@ export class SmashCarsGame {
 
     this._resetArenaEntities();
     this.manager.startMatch();
+    this.gameCamera?.snapFollow(this.player.physics);
     this.audio.playCountdownBeep(false);
 
     this.ui?.clearKillFeed();
@@ -393,9 +394,10 @@ export class SmashCarsGame {
   _render(dt) {
     if (!this.arena || !this.gameCamera) return;
 
-    this.player.syncVisual();
+    const allowInvulnFlash = this.manager.state === MATCH_STATES.PLAYING;
+    this.player.syncVisual(allowInvulnFlash);
     for (const enemy of this.enemies) {
-      enemy.syncVisual(this.gameCamera.camera);
+      enemy.syncVisual(this.gameCamera.camera, allowInvulnFlash);
     }
 
     if (this.manager.state === MATCH_STATES.MENU) {

@@ -13,12 +13,16 @@ export function buildKartVisual(assets, options) {
 
   // Chassis + Body
   const chassisGroup = new THREE.Group();
+  chassisGroup.position.y = 0.06;
   if (assets.models.kartChassis) {
     const clone = assets.models.kartChassis.clone();
     clone.traverse((child) => {
       if (child.isMesh) {
         child.material = child.material.clone();
-        if (child.name.includes('BodyPaint')) {
+        const isBodyPaint =
+          child.name.includes('BodyPaint') ||
+          (child.material.name && child.material.name.includes('BodyPaint'));
+        if (isBodyPaint) {
           child.material.color.setHex(bodyColor);
         }
         child.castShadow = true;
@@ -245,7 +249,7 @@ export function syncKartVisual(
     if (child.isMesh && child.material && 'emissive' in child.material) {
       if (child.material.color.getHex() === 0xfffbeb) return; // keep headlights lit
       child.material.emissive.setHex(flashHit ? 0xffffff : 0x000000);
-      child.material.emissiveIntensity = flashHit ? 0.55 : 0;
+      child.material.emissiveIntensity = flashHit ? 0.32 : 0;
     }
   });
 }

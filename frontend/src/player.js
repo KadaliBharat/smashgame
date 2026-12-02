@@ -114,10 +114,12 @@ export class PlayerKart {
     }
   }
 
-  syncVisual() {
+  syncVisual(allowInvulnFlash = true) {
     const flash =
       this.hitFlashTimer > 0 ||
-      (this.invulnerableTimer > 0 && Math.floor(this.invulnerableTimer * 12) % 2 === 0);
+      (allowInvulnFlash &&
+        this.invulnerableTimer > 0 &&
+        Math.floor(this.invulnerableTimer * 12) % 2 === 0);
     syncKartVisual(
       this.visual,
       this.physics,

@@ -35,7 +35,7 @@ export function computeAimLineEnd(
     endZ,
     obstacles,
     arenaHalfSize,
-    0.2
+    0
   );
   if (envHit.hit && envHit.point) {
     endX = envHit.point.x;

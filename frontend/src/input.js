@@ -5,11 +5,12 @@
 export class InputController {
   /**
    * @param {HTMLCanvasElement} canvas
-   * @param {{ onPauseToggle?: () => void }} [options]
+   * @param {{ onPauseToggle?: () => void, onFpsToggle?: () => void }} [options]
    */
   constructor(canvas, options = {}) {
     this.canvas = canvas;
     this.onPauseToggle = options.onPauseToggle || (() => {});
+    this.onFpsToggle = options.onFpsToggle || (() => {});
 
     this.keys = new Set();
 
@@ -70,6 +71,12 @@ export class InputController {
 
     if (event.code === 'Escape' && !event.repeat) {
       this.onPauseToggle();
+      return;
+    }
+
+    if (event.code === 'F3' && !event.repeat) {
+      event.preventDefault();
+      this.onFpsToggle();
       return;
     }
 

@@ -1,10 +1,27 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {
+  createCarFlakeNormalMap,
+  createCorrugatedMetalNormalMap,
+  createPuddleMaskTexture,
+  createRealisticAsphaltMaps,
+  createRealisticTurfMaps,
+  createSoftContactShadowTexture,
+  createWeatheredConcreteMaps,
+} from './environmentTextures.js';
+import {
+  buildEnhancedArenaFloor,
+  buildSnowCappedMountainRanges,
+  buildStadiumCrowdAndAmbient,
+  createEnhancedSkyDome,
+  createGroundShadowDecal,
+  makeRepeatedTexture,
+} from './environmentProps.js';
+import { getQualityPreset, getTimeOfDayPreset } from './graphicsQuality.js';
 
 export const ARENA_HALF_SIZE = 55;
 export const WALL_HEIGHT = 3.4;
-export const ASSET_VERSION = 'v5';
+export const ASSET_VERSION = 'v7';
 
 export const PLAYER_SPAWN = Object.freeze({ x: 0, z: 42, yaw: Math.PI });
 
@@ -33,11 +50,6 @@ export const TURBO_PADS = Object.freeze([
   { id: 'turbo-se', x: 22, z: 42, dirX: -1, dirZ: 0 },
 ]);
 
-/**
- * Checks whether WebGL 2 is supported by the browser canvas.
- * @param {HTMLCanvasElement} canvas
- * @returns {WebGL2RenderingContext | null}
- */
 export function detectWebGL2Context(canvas) {
   try {
     const context = canvas.getContext('webgl2', {
@@ -52,8 +64,8 @@ export function detectWebGL2Context(canvas) {
 }
 
 /**
- * Loads GLB models and textures with graceful procedural fallbacks.
- * @param {(progress: number, label: string) => void} [onProgress]
+ * Loads base GLB weapon/prop assets and generates full procedural PBR maps
+ * (normal maps, roughness maps, concrete, corrugated steel, and automotive paint flakes).
  */
 export async function loadGameAssets(onProgress = () => {}) {
   const gltfLoader = new GLTFLoader();
@@ -126,64 +138,67 @@ export async function loadGameAssets(onProgress = () => {}) {
 
   await Promise.all([...modelTasks, ...textureTasks]);
 
+  const turfMaps = createRealisticTurfMaps(512);
+  if (turfMaps.map) textures.arenaFloor = turfMaps.map;
+  if (turfMaps.normalMap) textures.arenaFloorNormal = turfMaps.normalMap;
+
+  const asphaltMaps = createRealisticAsphaltMaps(512);
+  if (asphaltMaps.map) textures.asphaltRoad = asphaltMaps.map;
+  if (asphaltMaps.normalMap) textures.asphaltRoadNormal = asphaltMaps.normalMap;
+  if (asphaltMaps.roughnessMap) textures.asphaltRoughness = asphaltMaps.roughnessMap;
+
+  const concreteMaps = createWeatheredConcreteMaps(256);
+  if (concreteMaps.map) textures.concreteMap = concreteMaps.map;
+  if (concreteMaps.normalMap) textures.concreteNormal = concreteMaps.normalMap;
+
+  textures.metalNormal = createCorrugatedMetalNormalMap(256);
+  textures.carFlakeNormal = createCarFlakeNormalMap(128);
+  const softShadowTex = createSoftContactShadowTexture(128);
+  if (softShadowTex) textures.contactShadow = softShadowTex;
+  textures.puddleMask = createPuddleMaskTexture(256);
+
   return { models, textures };
 }
 
 /**
- * Builds an atmospheric gradient sky dome with solar glow.
+ * Generates an accurate atmospheric PMREM cubemap from the current Time-of-Day sky parameters
+ * so metallic paint, smoked glass, alloy rims, and wet tarmac puddles reflect real sky colors.
  */
-function createSkyDome() {
-  const uniforms = {
-    uTopColor: { value: new THREE.Color(0x1d6fd6) },
-    uHorizonColor: { value: new THREE.Color(0xbbe6ff) },
-    uBottomColor: { value: new THREE.Color(0x2a603b) },
-    uSunColor: { value: new THREE.Color(0xfff1c4) },
-    uSunDir: { value: new THREE.Vector3(0.45, 0.55, 0.35).normalize() },
-  };
+function bakeSkyEnvironmentMap(pmremGenerator, todPreset) {
+  const envScene = new THREE.Scene();
+  const sky = createEnhancedSkyDome();
+  sky.uniforms.uTopColor.value.setHex(todPreset.skyTop);
+  sky.uniforms.uHorizonColor.value.setHex(todPreset.skyHorizon);
+  sky.uniforms.uBottomColor.value.setHex(todPreset.skyBottom);
+  sky.uniforms.uSunColor.value.setHex(todPreset.sunColor);
+  sky.uniforms.uSunDiscColor.value.setHex(todPreset.sunDiscColor);
+  sky.uniforms.uSunDir.value.set(...todPreset.sunDir).normalize();
+  sky.uniforms.uStarOpacity.value = todPreset.starOpacity;
+  envScene.add(sky.mesh);
 
-  const skyMat = new THREE.ShaderMaterial({
-    uniforms,
-    side: THREE.BackSide,
-    depthWrite: false,
-    vertexShader: `
-      varying vec3 vWorldPos;
-      void main() {
-        vec4 worldPos = modelMatrix * vec4(position, 1.0);
-        vWorldPos = worldPos.xyz;
-        gl_Position = projectionMatrix * viewMatrix * worldPos;
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uTopColor;
-      uniform vec3 uHorizonColor;
-      uniform vec3 uBottomColor;
-      uniform vec3 uSunColor;
-      uniform vec3 uSunDir;
-      varying vec3 vWorldPos;
-      void main() {
-        vec3 dir = normalize(vWorldPos);
-        float h = dir.y;
-        vec3 sky = mix(uHorizonColor, uTopColor, pow(max(h, 0.0), 0.55));
-        sky = mix(sky, uBottomColor, smoothstep(0.0, -0.18, h));
-        float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
-        sky += uSunColor * (pow(sunAmt, 24.0) * 0.45 + pow(sunAmt, 160.0) * 0.75);
-        gl_FragColor = vec4(sky, 1.0);
-      }
-    `,
+  // Subtle bright stadium overhead reflection cards for crisp specular highlights on car bodywork
+  const cardMat = new THREE.MeshBasicMaterial({
+    color: todPreset.id === 'night' ? 0xdbeafe : 0xfff8eb,
   });
+  for (const [cx, cz] of [
+    [-55, -55],
+    [55, -55],
+    [-55, 55],
+    [55, 55],
+  ]) {
+    const lampCard = new THREE.Mesh(new THREE.BoxGeometry(12, 4, 2), cardMat);
+    lampCard.position.set(cx, 22, cz);
+    lampCard.lookAt(0, 0, 0);
+    envScene.add(lampCard);
+  }
 
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(260, 32, 18), skyMat);
-  mesh.name = 'SkyDome';
-  return { mesh, uniforms };
+  const rt = pmremGenerator.fromScene(envScene, 0.035);
+  sky.mesh.geometry.dispose();
+  sky.material.dispose();
+  cardMat.dispose();
+  return rt.texture;
 }
 
-/**
- * Creates the WebGLRenderer, Three.js Scene, environment reflections, sky dome,
- * and stylized 3D battle stadium.
- * @param {HTMLCanvasElement} canvas
- * @param {WebGL2RenderingContext} context
- * @param {{ models: Record<string, THREE.Object3D|null>, textures: Record<string, THREE.Texture|null> }} assets
- */
 export function createArenaScene(canvas, context, assets) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -197,61 +212,138 @@ export function createArenaScene(canvas, context, assets) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.04;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0xaad9f7, 0.0042);
+  scene.fog = new THREE.FogExp2(0xa9c3d8, 0.0036);
 
-  // Environment IBL reflections for metallic car paint, chrome, and glass
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
-  const roomEnv = new RoomEnvironment();
-  const envTex = pmremGenerator.fromScene(roomEnv, 0.04).texture;
+  let activeTod = getTimeOfDayPreset('day');
+  let envTex = bakeSkyEnvironmentMap(pmremGenerator, activeTod);
   scene.environment = envTex;
-  scene.environmentIntensity = 0.72;
-  roomEnv.dispose();
-  pmremGenerator.dispose();
+  scene.environmentIntensity = activeTod.envIntensity;
 
-  const skyDome = createSkyDome();
+  const skyDome = createEnhancedSkyDome();
   scene.add(skyDome.mesh);
 
-  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x264c2e, 0.78);
-  hemiLight.position.set(0, 65, 0);
+  const hemiLight = new THREE.HemisphereLight(0x8db8e2, 0x2e3b23, 0.74);
+  hemiLight.position.set(0, 70, 0);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff4d8, 2.05);
-  sunLight.position.set(52, 74, 40);
+  const sunDir = new THREE.Vector3(0.48, 0.58, 0.36).normalize();
+  const sunLight = new THREE.DirectionalLight(0xfff3de, 2.45);
+  sunLight.position.copy(sunDir).multiplyScalar(88);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(1024, 1024);
-  sunLight.shadow.camera.near = 10;
-  sunLight.shadow.camera.far = 185;
-  const d = 66;
-  sunLight.shadow.camera.left = -d;
-  sunLight.shadow.camera.right = d;
-  sunLight.shadow.camera.top = d;
-  sunLight.shadow.camera.bottom = -d;
-  sunLight.shadow.bias = -0.0007;
+  sunLight.shadow.camera.near = 12;
+  sunLight.shadow.camera.far = 190;
+  const shadowSpan = 36;
+  sunLight.shadow.camera.left = -shadowSpan;
+  sunLight.shadow.camera.right = shadowSpan;
+  sunLight.shadow.camera.top = shadowSpan;
+  sunLight.shadow.camera.bottom = -shadowSpan;
+  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.normalBias = 0.025;
+  sunLight.shadow.radius = 2.4;
   scene.add(sunLight);
+  scene.add(sunLight.target);
 
   const arenaGroup = new THREE.Group();
   arenaGroup.name = 'ArenaRoot';
   scene.add(arenaGroup);
 
   const animatedProps = [];
-  const themeRefs = { floodLights: [], neonTrim: [] };
+  const themeRefs = { floodLights: [], floodHalos: [], neonTrim: [] };
+  const occluders = [];
 
-  buildArenaFloor(arenaGroup, assets.textures);
-  buildPerimeterWalls(arenaGroup, assets.textures.wallStripes, animatedProps, themeRefs);
-  const obstacles = buildObstacles(arenaGroup, assets.models.barrier, assets.textures.containerPanel, themeRefs);
-  buildDecorations(arenaGroup, animatedProps);
-  buildSpawnAndPickupPads(arenaGroup, assets.textures.hazardPad);
+  const floorRefs = buildEnhancedArenaFloor(
+    arenaGroup,
+    assets.textures,
+    assets.textures.puddleMask,
+    ARENA_HALF_SIZE
+  );
+  buildPerimeterWalls(arenaGroup, assets.textures, animatedProps, themeRefs);
+  const obstacles = buildObstacles(arenaGroup, assets.textures, themeRefs, occluders);
+  buildSnowCappedMountainRanges(arenaGroup);
+  const crowdAmbient = buildStadiumCrowdAndAmbient(arenaGroup, animatedProps);
+  buildSpawnAndPickupPads(arenaGroup, assets.textures.hazardPad, animatedProps);
   buildTurboPads(arenaGroup, animatedProps);
+
+  let focusTargetX = PLAYER_SPAWN.x;
+  let focusTargetZ = PLAYER_SPAWN.z;
+
+  const updateSunFocus = (tx = 0, tz = 0) => {
+    focusTargetX = tx;
+    focusTargetZ = tz;
+    const snap = 0.5;
+    const sx = Math.round(tx / snap) * snap;
+    const sz = Math.round(tz / snap) * snap;
+    sunLight.target.position.set(sx, 0, sz);
+    sunLight.position.set(
+      sx + sunDir.x * 88,
+      sunDir.y * 88,
+      sz + sunDir.z * 88
+    );
+    sunLight.target.updateMatrixWorld();
+  };
+
+  updateSunFocus(PLAYER_SPAWN.x, PLAYER_SPAWN.z);
 
   return {
     renderer,
     scene,
     sunLight,
     obstacles,
+    occluders,
     animatedProps,
+    skyDome,
+
+    updateShadowFocus(x, z) {
+      updateSunFocus(x, z);
+    },
+
+    updateEnvironment(elapsedTime, dt) {
+      skyDome.uniforms.uTime.value = elapsedTime;
+      crowdAmbient.update(elapsedTime, dt);
+    },
+
+    triggerCrowdCheer(duration = 2.4) {
+      crowdAmbient.triggerCheer(duration);
+    },
+
+    setQualityPreset(preset) {
+      const p = typeof preset === 'string' ? getQualityPreset(preset) : preset;
+      if (p.shadowMode === 'off') {
+        renderer.shadowMap.enabled = false;
+      } else {
+        renderer.shadowMap.enabled = true;
+        const desiredType =
+          p.shadowMode === 'vsm' ? THREE.VSMShadowMap : THREE.PCFSoftShadowMap;
+        if (renderer.shadowMap.type !== desiredType) {
+          renderer.shadowMap.type = desiredType;
+          scene.traverse((obj) => {
+            if (obj.material) {
+              if (Array.isArray(obj.material)) obj.material.forEach((m) => (m.needsUpdate = true));
+              else obj.material.needsUpdate = true;
+            }
+          });
+        }
+        sunLight.shadow.blurSamples = p.shadowMode === 'vsm' ? 10 : 6;
+        if (sunLight.shadow.mapSize.width !== p.shadowMapSize) {
+          sunLight.shadow.mapSize.set(p.shadowMapSize, p.shadowMapSize);
+          sunLight.shadow.map?.dispose();
+          sunLight.shadow.map = null;
+        }
+      }
+
+      if (floorRefs.puddleGroup) {
+        floorRefs.puddleGroup.visible = Boolean(p.puddles);
+      }
+      floorRefs.foliage.setDensity(p.turfTufts);
+      crowdAmbient.setCrowdStep(p.crowdStep);
+      crowdAmbient.setMotesVisible(p.id !== 'low');
+    },
+
     setShadowQuality(level) {
       if (level === 'off') {
         renderer.shadowMap.enabled = false;
@@ -265,197 +357,84 @@ export function createArenaScene(canvas, context, assets) {
         }
       }
     },
-    setTheme(theme) {
-      const isNight = theme === 'night';
-      skyDome.uniforms.uTopColor.value.setHex(isNight ? 0x060b1e : 0x1d6fd6);
-      skyDome.uniforms.uHorizonColor.value.setHex(isNight ? 0x1e295b : 0xbbe6ff);
-      skyDome.uniforms.uSunColor.value.setHex(isNight ? 0x93c5fd : 0xfff1c4);
-      scene.fog.color.setHex(isNight ? 0x111a3a : 0xaad9f7);
-      scene.environmentIntensity = isNight ? 0.42 : 0.72;
-      hemiLight.intensity = isNight ? 0.5 : 0.78;
-      hemiLight.color.setHex(isNight ? 0x60a5fa : 0xdbeafe);
-      sunLight.intensity = isNight ? 0.95 : 2.05;
-      sunLight.color.setHex(isNight ? 0xc7d2fe : 0xfff4d8);
+
+    setTimeOfDay(tod) {
+      const nextPreset = getTimeOfDayPreset(tod);
+      const changed = nextPreset.id !== activeTod.id;
+      activeTod = nextPreset;
+
+      skyDome.uniforms.uTopColor.value.setHex(activeTod.skyTop);
+      skyDome.uniforms.uHorizonColor.value.setHex(activeTod.skyHorizon);
+      skyDome.uniforms.uBottomColor.value.setHex(activeTod.skyBottom);
+      skyDome.uniforms.uSunColor.value.setHex(activeTod.sunColor);
+      skyDome.uniforms.uSunDiscColor.value.setHex(activeTod.sunDiscColor);
+      sunDir.set(...activeTod.sunDir).normalize();
+      skyDome.uniforms.uSunDir.value.copy(sunDir);
+      skyDome.uniforms.uStarOpacity.value = activeTod.starOpacity;
+
+      if (changed) {
+        const prevEnv = envTex;
+        envTex = bakeSkyEnvironmentMap(pmremGenerator, activeTod);
+        scene.environment = envTex;
+        prevEnv?.dispose();
+      }
+
+      scene.fog.color.setHex(activeTod.fogColor);
+      scene.fog.density = activeTod.fogDensity;
+      scene.environmentIntensity = activeTod.envIntensity;
+      renderer.toneMappingExposure = activeTod.exposure;
+
+      hemiLight.color.setHex(activeTod.hemiSkyColor);
+      hemiLight.groundColor.setHex(activeTod.hemiGroundColor);
+      hemiLight.intensity = activeTod.hemiIntensity;
+
+      sunLight.color.setHex(activeTod.sunLightColor);
+      sunLight.intensity = activeTod.sunIntensity;
+      updateSunFocus(focusTargetX, focusTargetZ);
 
       for (const lamp of themeRefs.floodLights) {
-        lamp.material.emissiveIntensity = isNight ? 1.5 : 0.6;
+        lamp.material.emissiveIntensity = activeTod.floodLightIntensity;
+      }
+      for (const halo of themeRefs.floodHalos) {
+        halo.visible = activeTod.id !== 'day';
+        halo.material.opacity = activeTod.id === 'night' ? 0.22 : 0.1;
       }
       for (const neon of themeRefs.neonTrim) {
-        neon.material.emissiveIntensity = isNight ? 1.05 : 0.35;
+        neon.material.emissiveIntensity = activeTod.neonIntensity;
       }
+      return activeTod;
+    },
+
+    setTheme(theme) {
+      this.setTimeOfDay(theme === 'night' ? 'night' : 'day');
     },
   };
 }
 
-function makeRepeatedTexture(baseTex, repeatX, repeatY) {
-  if (!baseTex) return null;
-  const tex = baseTex.clone();
-  tex.needsUpdate = true;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  return tex;
-}
-
-function buildArenaFloor(parent, textures) {
-  const size = ARENA_HALF_SIZE * 2;
-  const turfMap = makeRepeatedTexture(textures.arenaFloor, 12, 12);
-  const floorMat = new THREE.MeshStandardMaterial({
-    map: turfMap,
-    color: turfMap ? 0xffffff : 0x3b9a4d,
-    roughness: 0.92,
-    metalness: 0.02,
-  });
-
-  const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), floorMat);
-  floorMesh.rotation.x = -Math.PI / 2;
-  floorMesh.receiveShadow = true;
-  parent.add(floorMesh);
-
-  // Outer lush landscape terrain surrounding the stadium
-  const outerMat = new THREE.MeshStandardMaterial({
-    map: makeRepeatedTexture(textures.arenaFloor, 26, 26),
-    color: 0x7cb586,
-    roughness: 0.95,
-  });
-  const outerMesh = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), outerMat);
-  outerMesh.rotation.x = -Math.PI / 2;
-  outerMesh.position.y = -0.06;
-  parent.add(outerMesh);
-
-  // Textured Asphalt Track Loop with Rounded Corner Discs & Cross Avenues
-  const asphaltH = makeRepeatedTexture(textures.asphaltRoad, 8, 1);
-  const asphaltV = makeRepeatedTexture(textures.asphaltRoad, 1, 8);
-  const asphaltMatH = new THREE.MeshStandardMaterial({
-    map: asphaltH,
-    color: asphaltH ? 0xffffff : 0x2f3846,
-    roughness: 0.85,
-    metalness: 0.06,
-  });
-  const asphaltMatV = new THREE.MeshStandardMaterial({
-    map: asphaltV,
-    color: asphaltV ? 0xffffff : 0x2f3846,
-    roughness: 0.85,
-    metalness: 0.06,
-  });
-
-  const roadParts = [
-    { x: 0, z: -42, w: 84, d: 11.5, mat: asphaltMatH },
-    { x: 0, z: 42, w: 84, d: 11.5, mat: asphaltMatH },
-    { x: -42, z: 0, w: 11.5, d: 84, mat: asphaltMatV },
-    { x: 42, z: 0, w: 11.5, d: 84, mat: asphaltMatV },
-    { x: 0, z: 0, w: 10.5, d: 74, mat: asphaltMatV },
-    { x: 0, z: 0, w: 74, d: 10.5, mat: asphaltMatH },
-  ];
-  for (const part of roadParts) {
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(part.w, part.d), part.mat);
-    road.rotation.x = -Math.PI / 2;
-    road.position.set(part.x, 0.012, part.z);
-    road.receiveShadow = true;
-    parent.add(road);
-  }
-
-  // Smooth rounded corner intersections on the outer loop
-  const cornerDiscGeo = new THREE.CircleGeometry(5.75, 20);
-  for (const [cx, cz] of [
-    [-42, -42],
-    [42, -42],
-    [-42, 42],
-    [42, 42],
-  ]) {
-    const disc = new THREE.Mesh(cornerDiscGeo, asphaltMatH);
-    disc.rotation.x = -Math.PI / 2;
-    disc.position.set(cx, 0.012, cz);
-    disc.receiveShadow = true;
-    parent.add(disc);
-  }
-
-  // Crisp dashed center lane markings
-  const dashMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
-  const dashGeoH = new THREE.PlaneGeometry(3.2, 0.42);
-  const dashGeoV = new THREE.PlaneGeometry(0.42, 3.2);
-  for (let offset = -34; offset <= 34; offset += 8.5) {
-    for (const zRoad of [-42, 42]) {
-      const dash = new THREE.Mesh(dashGeoH, dashMat);
-      dash.rotation.x = -Math.PI / 2;
-      dash.position.set(offset, 0.02, zRoad);
-      parent.add(dash);
-    }
-    for (const xRoad of [-42, 42]) {
-      const dash = new THREE.Mesh(dashGeoV, dashMat);
-      dash.rotation.x = -Math.PI / 2;
-      dash.position.set(xRoad, 0.02, offset);
-      parent.add(dash);
-    }
-  }
-
-  // Red/White racing apex rumble curbs on outer corners
-  const curbRed = new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.65 });
-  const curbWhite = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 });
-  for (const [cx, cz] of [
-    [-49, -49],
-    [49, -49],
-    [-49, 49],
-    [49, 49],
-  ]) {
-    const sx = cx < 0 ? 1 : -1;
-    const sz = cz < 0 ? 1 : -1;
-    for (let i = 0; i < 4; i += 1) {
-      const mat = i % 2 === 0 ? curbRed : curbWhite;
-      const pieceA = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.09, 1.3), mat);
-      pieceA.position.set(cx + sx * i * 2.6, 0.045, cz);
-      parent.add(pieceA);
-
-      const pieceB = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.09, 2.5), mat);
-      pieceB.position.set(cx, 0.045, cz + sz * i * 2.6);
-      parent.add(pieceB);
-    }
-  }
-
-  // Central Arena Medallion (Metallic Outer Bezel + Asphalt Core + Emblem)
-  const plaza = new THREE.Mesh(
-    new THREE.CircleGeometry(12.2, 24),
-    asphaltMatH
-  );
-  plaza.rotation.x = -Math.PI / 2;
-  plaza.position.y = 0.018;
-  plaza.receiveShadow = true;
-  parent.add(plaza);
-
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(9.2, 10.8, 36),
-    new THREE.MeshStandardMaterial({
-      color: 0xfacc15,
-      metalness: 0.35,
-      roughness: 0.35,
-      side: THREE.DoubleSide,
-    })
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.025;
-  ring.receiveShadow = true;
-  parent.add(ring);
-
-  const centerHex = new THREE.Mesh(
-    new THREE.CircleGeometry(4.2, 8),
-    new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.45 })
-  );
-  centerHex.rotation.x = -Math.PI / 2;
-  centerHex.position.y = 0.026;
-  centerHex.receiveShadow = true;
-  parent.add(centerHex);
-}
-
-function buildPerimeterWalls(parent, wallTexture, animatedProps, themeRefs) {
+function buildPerimeterWalls(parent, textures, animatedProps, themeRefs) {
   const half = ARENA_HALF_SIZE;
   const thickness = 2.4;
   const fullSpan = half * 2 + thickness * 2;
 
   const wallMat = new THREE.MeshStandardMaterial({
-    map: makeRepeatedTexture(wallTexture, 18, 1),
-    color: wallTexture ? 0xffffff : 0xcbd5e1,
-    roughness: 0.65,
+    map: makeRepeatedTexture(textures.concreteMap || textures.wallStripes, 18, 1, true),
+    normalMap: makeRepeatedTexture(textures.concreteNormal, 18, 1, false),
+    color: 0xd0d6de,
+    roughness: 0.78,
     metalness: 0.08,
+  });
+
+  const guardRailMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    roughness: 0.34,
+    metalness: 0.78,
+  });
+
+  const stripLightMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.3,
+    roughness: 0.25,
   });
 
   const wallConfigs = [
@@ -465,46 +444,53 @@ function buildPerimeterWalls(parent, wallTexture, animatedProps, themeRefs) {
     { x: half + thickness * 0.5, z: 0, sx: thickness, sz: fullSpan },
   ];
 
-  const neonRailMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x0ea5e9,
-    emissiveIntensity: 0.35,
-    roughness: 0.25,
-    metalness: 0.4,
-  });
-
   for (const cfg of wallConfigs) {
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(cfg.sx, WALL_HEIGHT, cfg.sz),
-      wallMat
-    );
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(cfg.sx, WALL_HEIGHT, cfg.sz), wallMat);
     mesh.position.set(cfg.x, WALL_HEIGHT * 0.5, cfg.z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     parent.add(mesh);
 
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(cfg.sx, 0.26, cfg.sz + 0.16), neonRailMat);
-    rail.position.set(cfg.x, WALL_HEIGHT + 0.13, cfg.z);
-    parent.add(rail);
-    themeRefs.neonTrim.push(rail);
+    const guard = new THREE.Mesh(
+      new THREE.BoxGeometry(cfg.sx, 0.32, cfg.sz + 0.14),
+      guardRailMat
+    );
+    guard.position.set(cfg.x, WALL_HEIGHT + 0.16, cfg.z);
+    parent.add(guard);
+
+    const accent = new THREE.Mesh(
+      new THREE.BoxGeometry(cfg.sx * 0.98, 0.1, cfg.sz + 0.2),
+      stripLightMat
+    );
+    accent.position.set(cfg.x, WALL_HEIGHT - 0.15, cfg.z);
+    parent.add(accent);
+    themeRefs.neonTrim.push(accent);
   }
 
-  // Corner Stadium Floodlight Towers
-  const towerGeo = new THREE.CylinderGeometry(2.4, 3.0, 7.2, 12);
-  const towerMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.35 });
-  const mastGeo = new THREE.CylinderGeometry(0.4, 0.6, 8.8, 10);
+  // Realistic Lattice/Tubular Stadium Floodlight Towers
+  const towerGeo = new THREE.CylinderGeometry(2.2, 2.8, 7.2, 14);
+  const towerMat = new THREE.MeshStandardMaterial({ color: 0x1c2330, roughness: 0.45, metalness: 0.65 });
+  const mastGeo = new THREE.CylinderGeometry(0.38, 0.56, 9.2, 12);
   const lampBarMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    emissive: 0xfef08a,
-    emissiveIntensity: 0.6,
+    emissive: 0xfff3d1,
+    emissiveIntensity: 0.35,
     roughness: 0.15,
   });
-  const beaconGeo = new THREE.OctahedronGeometry(1.05, 0);
+  const beaconGeo = new THREE.SphereGeometry(0.55, 10, 8);
   const beaconMat = new THREE.MeshStandardMaterial({
-    color: 0xffd43b,
-    emissive: 0xffa000,
-    emissiveIntensity: 0.55,
+    color: 0xff6b35,
+    emissive: 0xff5500,
+    emissiveIntensity: 0.65,
     roughness: 0.25,
+  });
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: 0xfff0d4,
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
   });
 
   const corners = [
@@ -521,104 +507,172 @@ function buildPerimeterWalls(parent, wallTexture, animatedProps, themeRefs) {
     parent.add(tower);
 
     const mast = new THREE.Mesh(mastGeo, towerMat);
-    mast.position.set(cx, 11.4, cz);
+    mast.position.set(cx, 11.6, cz);
     parent.add(mast);
 
-    const lightPanel = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.8, 0.65), lampBarMat);
-    lightPanel.position.set(cx, 15.2, cz);
+    const lightPanel = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.85, 0.55), lampBarMat);
+    lightPanel.position.set(cx, 15.6, cz);
     lightPanel.rotation.y = faceAngle;
     parent.add(lightPanel);
     themeRefs.floodLights.push(lightPanel);
 
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(9.0, 20, 14, 1, true), haloMat.clone());
+    cone.position.set(cx * 0.85, 7.6, cz * 0.85);
+    cone.rotation.z = cx > 0 ? 0.55 : -0.55;
+    cone.rotation.x = cz > 0 ? -0.55 : 0.55;
+    cone.visible = false;
+    parent.add(cone);
+    themeRefs.floodHalos.push(cone);
+
     const beacon = new THREE.Mesh(beaconGeo, beaconMat);
-    beacon.position.set(cx, 8.2, cz);
+    beacon.position.set(cx, 16.9, cz);
     parent.add(beacon);
     animatedProps.push({ type: 'beacon', object: beacon });
   }
 }
 
-function addTireStack(parent, x, z, height = 2.2) {
+function buildConcreteJerseyBarrier(parent, obs, textures) {
+  const group = new THREE.Group();
+  group.position.set(obs.x, 0, obs.z);
+  group.rotation.y = obs.rotY || 0;
+
+  const isRotated = Math.abs(obs.rotY || 0) > 0.2;
+  const length = isRotated ? obs.sz : obs.sx;
+  const depth = isRotated ? obs.sx : obs.sz;
+
+  const concreteMat = new THREE.MeshStandardMaterial({
+    map: textures.concreteMap || null,
+    normalMap: textures.concreteNormal || null,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    color: 0xc2c8d1,
+    roughness: 0.85,
+    metalness: 0.05,
+  });
+  const hazardMat = new THREE.MeshStandardMaterial({
+    color: 0xb91c1c,
+    roughness: 0.58,
+  });
+
+  // Stepped realistic Jersey profile (wide base skirt + tapered upper wall + steel cap strip)
+  const base = new THREE.Mesh(new THREE.BoxGeometry(length, 0.55, depth), concreteMat);
+  base.position.y = 0.275;
+  base.castShadow = true;
+  base.receiveShadow = true;
+
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(length * 0.98, obs.sy - 0.55, depth * 0.62), concreteMat);
+  wall.position.y = 0.55 + (obs.sy - 0.55) * 0.5;
+  wall.castShadow = true;
+  wall.receiveShadow = true;
+
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(length * 0.985, 0.22, depth * 0.65), hazardMat);
+  stripe.position.y = obs.sy - 0.24;
+
+  const shadow = createGroundShadowDecal(textures.contactShadow, length * 1.24, depth * 1.45, 0.78);
+  group.add(shadow, base, wall, stripe);
+  parent.add(group);
+}
+
+function addTireStackAndDrums(parent, x, z, height, shadowTex) {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
-  const tireMatDark = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
-  const tireMatRed = new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.55 });
-  const tireMatWhite = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.55 });
+  const rubberMat = new THREE.MeshStandardMaterial({ color: 0x171a21, roughness: 0.9, metalness: 0.04 });
+  const tireMatAccent = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.72 });
+  const drumMat = new THREE.MeshStandardMaterial({ color: 0x3f4a5a, roughness: 0.42, metalness: 0.65 });
+  const drumBandMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.42, metalness: 0.2 });
 
   const offsets = [
-    [-0.9, 0.35, -0.8],
-    [0.9, 0.35, -0.8],
-    [0.0, 0.35, 0.9],
-    [-0.5, 1.0, 0.0],
-    [0.5, 1.0, 0.0],
-    [0.0, 1.65, 0.0],
+    [-0.85, 0.35, -0.75],
+    [0.85, 0.35, -0.75],
+    [-0.45, 1.0, -0.35],
+    [0.0, 0.35, 0.85],
   ];
   offsets.forEach(([ox, oy, oz], idx) => {
-    const mat = idx % 3 === 0 ? tireMatRed : idx % 3 === 1 ? tireMatWhite : tireMatDark;
-    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.3, 10, 16), mat);
+    const mat = idx === 2 ? tireMatAccent : rubberMat;
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.28, 12, 18), mat);
     tire.rotation.x = Math.PI * 0.5;
     tire.position.set(ox, Math.min(oy, height), oz);
     tire.castShadow = true;
     tire.receiveShadow = true;
     group.add(tire);
   });
+
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.56, 1.42, 16), drumMat);
+  drum.position.set(0.62, 0.71, 0.52);
+  drum.castShadow = true;
+  drum.receiveShadow = true;
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.57, 0.57, 0.2, 16), drumBandMat);
+  band.position.set(0.62, 0.71, 0.52);
+  group.add(drum, band);
+
+  const shadow = createGroundShadowDecal(shadowTex, 4.4, 4.4, 0.78);
+  group.add(shadow);
   parent.add(group);
+  return group;
 }
 
-function buildArmoredPillar(parent, obs, containerTex, themeRefs) {
+function buildArmoredPillar(parent, obs, textures, themeRefs) {
   const group = new THREE.Group();
   group.position.set(obs.x, 0, obs.z);
 
-  const concreteMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75, metalness: 0.2 });
-  const bodyMat = new THREE.MeshStandardMaterial({
-    map: containerTex || null,
-    color: obs.color,
-    roughness: 0.45,
-    metalness: 0.28,
+  const concreteMat = new THREE.MeshStandardMaterial({
+    map: textures.concreteMap || null,
+    normalMap: textures.concreteNormal || null,
+    color: 0x475569,
+    roughness: 0.78,
+    metalness: 0.15,
   });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: 0xfacc15,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 0.25,
+  const bodyMat = new THREE.MeshStandardMaterial({
+    normalMap: textures.metalNormal || null,
+    normalScale: new THREE.Vector2(0.8, 0.8),
+    color: obs.color,
+    roughness: 0.44,
+    metalness: 0.52,
+  });
+  const collarMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.3,
     roughness: 0.3,
+    metalness: 0.4,
   });
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.45, 0.65, 8), concreteMat);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.45, 0.65, 12), concreteMat);
   base.position.y = 0.32;
-  base.rotation.y = Math.PI / 8;
   base.castShadow = true;
   base.receiveShadow = true;
 
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(2.65, 2.75, obs.sy - 0.55, 8), bodyMat);
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(2.65, 2.75, obs.sy - 0.55, 12), bodyMat);
   core.position.y = 0.65 + (obs.sy - 0.55) * 0.5;
-  core.rotation.y = Math.PI / 8;
   core.castShadow = true;
   core.receiveShadow = true;
 
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 0.24, 8), accentMat);
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 0.22, 12), collarMat);
   collar.position.y = obs.sy - 0.25;
-  collar.rotation.y = Math.PI / 8;
   themeRefs.neonTrim.push(collar);
 
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.85, 0.48, 8), concreteMat);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.85, 0.48, 12), concreteMat);
   cap.position.y = obs.sy + 0.14;
-  cap.rotation.y = Math.PI / 8;
   cap.castShadow = true;
 
-  group.add(base, core, collar, cap);
+  const shadow = createGroundShadowDecal(textures.contactShadow, obs.sx * 1.45, obs.sz * 1.45, 0.82);
+  group.add(shadow, base, core, collar, cap);
   parent.add(group);
+  return { group, materials: [concreteMat, bodyMat, collarMat] };
 }
 
-function buildCargoContainer(parent, obs, containerTex) {
+function buildCargoContainer(parent, obs, textures) {
   const group = new THREE.Group();
   group.position.set(obs.x, 0, obs.z);
 
   const steelMat = new THREE.MeshStandardMaterial({
-    map: containerTex || null,
+    map: textures.containerPanel || null,
+    normalMap: textures.metalNormal || null,
+    normalScale: new THREE.Vector2(1.1, 1.1),
     color: obs.color,
-    roughness: 0.48,
-    metalness: 0.3,
+    roughness: 0.46,
+    metalness: 0.55,
   });
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.45 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e2530, roughness: 0.52, metalness: 0.68 });
 
   const box = new THREE.Mesh(new THREE.BoxGeometry(obs.sx, obs.sy, obs.sz), steelMat);
   box.position.y = obs.sy * 0.5;
@@ -630,111 +684,129 @@ function buildCargoContainer(parent, obs, containerTex) {
   topFrame.position.y = obs.sy + 0.08;
   const botFrame = new THREE.Mesh(new THREE.BoxGeometry(obs.sx + 0.25, 0.28, obs.sz + 0.25), frameMat);
   botFrame.position.y = 0.14;
-  group.add(topFrame, botFrame);
+
+  const shadow = createGroundShadowDecal(textures.contactShadow, obs.sx * 1.35, obs.sz * 1.35, 0.82);
+  group.add(shadow, topFrame, botFrame);
 
   parent.add(group);
+  return { group, materials: [steelMat, frameMat] };
 }
 
-function buildArchway(parent, x, z, bannerColor, themeRefs) {
+function buildArchway(parent, x, z, bannerColor, textures, themeRefs, occluders) {
   const pillarSpan = 17.5;
   const pillarWidth = 2.1;
   const pillarHeight = 8.6;
-  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.4 });
+  const pillarMat = new THREE.MeshStandardMaterial({
+    color: 0x1e2530,
+    roughness: 0.4,
+    metalness: 0.72,
+  });
   const stripeMat = new THREE.MeshStandardMaterial({
     color: bannerColor,
     emissive: bannerColor,
     emissiveIntensity: 0.35,
-    roughness: 0.3,
-    metalness: 0.25,
+    roughness: 0.34,
+    metalness: 0.35,
   });
 
   const leftX = x - pillarSpan * 0.5;
   const rightX = x + pillarSpan * 0.5;
+  const archGroup = new THREE.Group();
 
   for (const px of [leftX, rightX]) {
     const col = new THREE.Mesh(
-      new THREE.CylinderGeometry(pillarWidth * 0.52, pillarWidth * 0.6, pillarHeight, 8),
+      new THREE.CylinderGeometry(pillarWidth * 0.5, pillarWidth * 0.58, pillarHeight, 12),
       pillarMat
     );
     col.position.set(px, pillarHeight * 0.5, z);
     col.castShadow = true;
     col.receiveShadow = true;
-    parent.add(col);
+    archGroup.add(col);
 
     const band = new THREE.Mesh(
-      new THREE.CylinderGeometry(pillarWidth * 0.64, pillarWidth * 0.64, 0.7, 8),
+      new THREE.CylinderGeometry(pillarWidth * 0.62, pillarWidth * 0.62, 0.65, 12),
       stripeMat
     );
     band.position.set(px, 2.2, z);
-    parent.add(band);
+    archGroup.add(band);
     themeRefs.neonTrim.push(band);
+
+    const shadow = createGroundShadowDecal(textures.contactShadow, pillarWidth * 2.1, pillarWidth * 2.1, 0.8);
+    shadow.position.set(px, 0.017, z);
+    archGroup.add(shadow);
   }
 
   const bridge = new THREE.Mesh(
     new THREE.BoxGeometry(pillarSpan + pillarWidth, 1.15, 2.0),
-    stripeMat
+    pillarMat
   );
   bridge.position.set(x, pillarHeight - 0.3, z);
   bridge.castShadow = true;
-  parent.add(bridge);
-  themeRefs.neonTrim.push(bridge);
+  const banner = new THREE.Mesh(new THREE.BoxGeometry(pillarSpan - 1.2, 0.42, 2.08), stripeMat);
+  banner.position.set(x, pillarHeight - 0.3, z);
+  archGroup.add(bridge, banner);
+  themeRefs.neonTrim.push(banner);
 
-  return [
-    { id: `arch-l-${z}`, x: leftX, z, sx: pillarWidth, sy: pillarHeight, sz: pillarWidth, kind: 'arch-pillar' },
-    { id: `arch-r-${z}`, x: rightX, z, sx: pillarWidth, sy: pillarHeight, sz: pillarWidth, kind: 'arch-pillar' },
-  ];
+  parent.add(archGroup);
+
+  const lSpec = { id: `arch-l-${z}`, x: leftX, z, sx: pillarWidth, sy: pillarHeight, sz: pillarWidth, kind: 'arch-pillar' };
+  const rSpec = { id: `arch-r-${z}`, x: rightX, z, sx: pillarWidth, sy: pillarHeight, sz: pillarWidth, kind: 'arch-pillar' };
+  occluders.push({
+    x,
+    z,
+    radius: pillarSpan * 0.55,
+    height: pillarHeight,
+    materials: [pillarMat, stripeMat],
+    outlines: [],
+  });
+
+  return [lSpec, rSpec];
 }
 
-function buildObstacles(parent, barrierModel, containerTex, themeRefs) {
+function buildObstacles(parent, textures, themeRefs, occluders) {
   const specs = [
-    // 4 central armored octagonal pillars
-    { id: 'pillar-nw', x: -15, z: -15, sx: 5.2, sy: 3.1, sz: 5.2, color: 0xf97316, kind: 'pillar' },
-    { id: 'pillar-ne', x: 15, z: -15, sx: 5.2, sy: 3.1, sz: 5.2, color: 0x3b82f6, kind: 'pillar' },
-    { id: 'pillar-sw', x: -15, z: 15, sx: 5.2, sy: 3.1, sz: 5.2, color: 0x3b82f6, kind: 'pillar' },
-    { id: 'pillar-se', x: 15, z: 15, sx: 5.2, sy: 3.1, sz: 5.2, color: 0xf97316, kind: 'pillar' },
+    { id: 'pillar-nw', x: -15, z: -15, sx: 5.2, sy: 3.1, sz: 5.2, color: 0xb45309, kind: 'pillar' },
+    { id: 'pillar-ne', x: 15, z: -15, sx: 5.2, sy: 3.1, sz: 5.2, color: 0x334155, kind: 'pillar' },
+    { id: 'pillar-sw', x: -15, z: 15, sx: 5.2, sy: 3.1, sz: 5.2, color: 0x334155, kind: 'pillar' },
+    { id: 'pillar-se', x: 15, z: 15, sx: 5.2, sy: 3.1, sz: 5.2, color: 0xb45309, kind: 'pillar' },
 
-    // Flank barriers keeping the central North-South battle highway open
-    { id: 'barrier-nw', x: -18, z: -32, sx: 7.4, sy: 2.1, sz: 2.2, color: 0xef4444, kind: 'barrier', rotY: 0 },
-    { id: 'barrier-ne', x: 18, z: -32, sx: 7.4, sy: 2.1, sz: 2.2, color: 0xef4444, kind: 'barrier', rotY: 0 },
-    { id: 'barrier-sw', x: -18, z: 32, sx: 7.4, sy: 2.1, sz: 2.2, color: 0xef4444, kind: 'barrier', rotY: 0 },
-    { id: 'barrier-se', x: 18, z: 32, sx: 7.4, sy: 2.1, sz: 2.2, color: 0xef4444, kind: 'barrier', rotY: 0 },
-    { id: 'barrier-w', x: -29, z: 0, sx: 2.4, sy: 2.1, sz: 9.2, color: 0xef4444, kind: 'barrier', rotY: Math.PI * 0.5 },
-    { id: 'barrier-e', x: 29, z: 0, sx: 2.4, sy: 2.1, sz: 9.2, color: 0xef4444, kind: 'barrier', rotY: Math.PI * 0.5 },
+    { id: 'barrier-nw', x: -18, z: -32, sx: 7.4, sy: 2.1, sz: 2.2, kind: 'barrier', rotY: 0 },
+    { id: 'barrier-ne', x: 18, z: -32, sx: 7.4, sy: 2.1, sz: 2.2, kind: 'barrier', rotY: 0 },
+    { id: 'barrier-sw', x: -18, z: 32, sx: 7.4, sy: 2.1, sz: 2.2, kind: 'barrier', rotY: 0 },
+    { id: 'barrier-se', x: 18, z: 32, sx: 7.4, sy: 2.1, sz: 2.2, kind: 'barrier', rotY: 0 },
+    { id: 'barrier-w', x: -29, z: 0, sx: 2.4, sy: 2.1, sz: 9.2, kind: 'barrier', rotY: Math.PI * 0.5 },
+    { id: 'barrier-e', x: 29, z: 0, sx: 2.4, sy: 2.1, sz: 9.2, kind: 'barrier', rotY: Math.PI * 0.5 },
 
-    // 4 diagonal cartoon tire-stack chicane clusters
     { id: 'tires-nw', x: -25, z: -25, sx: 3.6, sy: 2.0, sz: 3.6, kind: 'tires' },
     { id: 'tires-ne', x: 25, z: -25, sx: 3.6, sy: 2.0, sz: 3.6, kind: 'tires' },
     { id: 'tires-sw', x: -25, z: 25, sx: 3.6, sy: 2.0, sz: 3.6, kind: 'tires' },
     { id: 'tires-se', x: 25, z: 25, sx: 3.6, sy: 2.0, sz: 3.6, kind: 'tires' },
 
-    // 2 outer flank steel shipping containers
-    { id: 'flank-w', x: -45, z: -12, sx: 4.4, sy: 2.7, sz: 6.4, color: 0x8b5cf6, kind: 'bunker' },
-    { id: 'flank-e', x: 45, z: -12, sx: 4.4, sy: 2.7, sz: 6.4, color: 0x10b981, kind: 'bunker' },
+    { id: 'flank-w', x: -45, z: -12, sx: 4.4, sy: 2.7, sz: 6.4, color: 0x374151, kind: 'bunker' },
+    { id: 'flank-e', x: 45, z: -12, sx: 4.4, sy: 2.7, sz: 6.4, color: 0x3f4e3c, kind: 'bunker' },
   ];
 
   const obstacles = [];
 
   for (const obs of specs) {
-    if (obs.kind === 'barrier' && barrierModel) {
-      const clone = barrierModel.clone();
-      clone.position.set(obs.x, 0, obs.z);
-      clone.rotation.y = obs.rotY || 0;
-      clone.scale.set(1.75, 1.2, 1.4);
-      parent.add(clone);
+    if (obs.kind === 'barrier') {
+      buildConcreteJerseyBarrier(parent, obs, textures);
     } else if (obs.kind === 'tires') {
-      addTireStack(parent, obs.x, obs.z, obs.sy);
+      addTireStackAndDrums(parent, obs.x, obs.z, obs.sy, textures.contactShadow);
     } else if (obs.kind === 'pillar') {
-      buildArmoredPillar(parent, obs, containerTex, themeRefs);
+      const pInfo = buildArmoredPillar(parent, obs, textures, themeRefs);
+      occluders.push({ x: obs.x, z: obs.z, radius: 3.2, height: obs.sy, materials: pInfo.materials, outlines: [] });
     } else {
-      buildCargoContainer(parent, obs, containerTex);
+      const cInfo = buildCargoContainer(parent, obs, textures);
+      occluders.push({ x: obs.x, z: obs.z, radius: 3.8, height: obs.sy, materials: cInfo.materials, outlines: [] });
     }
 
     obstacles.push(toObstacleBox(obs));
   }
 
   const archPillars = [
-    ...buildArchway(parent, 0, -45, 0xf97316, themeRefs),
-    ...buildArchway(parent, 0, 38, 0x38bdf8, themeRefs),
+    ...buildArchway(parent, 0, -45, 0xd97706, textures, themeRefs, occluders),
+    ...buildArchway(parent, 0, 38, 0x0284c7, textures, themeRefs, occluders),
   ];
   for (const ap of archPillars) {
     obstacles.push(toObstacleBox(ap));
@@ -759,229 +831,92 @@ function toObstacleBox(obs) {
   };
 }
 
-function buildDecorations(parent, animatedProps) {
-  // Roofed Spectator Stadium Grandstands
-  const standPositions = [
-    { x: 0, z: -69, rotY: 0 },
-    { x: 0, z: 69, rotY: Math.PI },
-    { x: -69, z: 0, rotY: Math.PI * 0.5 },
-    { x: 69, z: 0, rotY: -Math.PI * 0.5 },
-  ];
-  const tierColors = [0x1e293b, 0x2563eb, 0xdc2626];
-  const canopyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.35 });
-  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.4 });
-  const fanColors = [0xfacc15, 0x38bdf8, 0xf97316, 0x4ade80, 0xf472b6];
+function buildSpawnAndPickupPads(parent, hazardTex, animatedProps) {
+  const padGeo = new THREE.CylinderGeometry(1.75, 1.9, 0.1, 24);
+  const ringGeo = new THREE.RingGeometry(1.9, 2.28, 30);
 
-  for (const st of standPositions) {
-    const group = new THREE.Group();
-    group.position.set(st.x, 0, st.z);
-    group.rotation.y = st.rotY;
-
-    for (let i = 0; i < 3; i += 1) {
-      const tier = new THREE.Mesh(
-        new THREE.BoxGeometry(52, 2.0, 4.0),
-        new THREE.MeshStandardMaterial({ color: tierColors[i], roughness: 0.65 })
-      );
-      tier.position.set(0, 1.0 + i * 1.9, -i * 3.6);
-      tier.castShadow = true;
-      tier.receiveShadow = true;
-      group.add(tier);
-
-      if (i > 0) {
-        for (let sx = -21; sx <= 21; sx += 4.2) {
-          const fan = new THREE.Mesh(
-            new THREE.SphereGeometry(0.65, 8, 6),
-            new THREE.MeshStandardMaterial({
-              color: fanColors[Math.abs(Math.round(sx) + i) % fanColors.length],
-              roughness: 0.55,
-            })
-          );
-          fan.position.set(sx, 2.4 + i * 1.9, -i * 3.6);
-          group.add(fan);
-        }
-      }
-    }
-
-    // Stadium awning roof canopy
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(54, 0.7, 13.5), canopyMat);
-    roof.position.set(0, 11.4, -5.2);
-    roof.rotation.x = 0.14;
-    roof.castShadow = true;
-    group.add(roof);
-
-    for (const px of [-24, 0, 24]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 11.5, 8), pillarMat);
-      post.position.set(px, 5.75, -10.4);
-      group.add(post);
-    }
-
-    parent.add(group);
-  }
-
-  // Organic Multi-Sphere Stylized Trees
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b3e26, roughness: 0.88 });
-  const leafDark = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.7 });
-  const leafLight = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.65 });
-  const treeCoords = [
-    [-66, -63],
-    [-75, -52],
-    [-55, -70],
-    [66, -63],
-    [75, -52],
-    [55, -70],
-    [-66, 63],
-    [-75, 52],
-    [-55, 70],
-    [66, 63],
-    [75, 52],
-    [55, 70],
-  ];
-
-  for (const [tx, tz] of treeCoords) {
-    const tree = new THREE.Group();
-    tree.position.set(tx, 0, tz);
-
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.85, 4.0, 8), trunkMat);
-    trunk.position.y = 2.0;
-    trunk.castShadow = true;
-    tree.add(trunk);
-
-    const puffs = [
-      [0, 5.2, 0, 2.8, leafDark],
-      [-1.5, 4.4, 0.9, 2.0, leafLight],
-      [1.5, 4.5, -0.7, 2.1, leafDark],
-      [0.2, 7.2, 0.1, 2.0, leafLight],
-    ];
-    for (const [px, py, pz, r, mat] of puffs) {
-      const canopy = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat);
-      canopy.position.set(px, py, pz);
-      canopy.castShadow = true;
-      tree.add(canopy);
-    }
-    parent.add(tree);
-  }
-
-  // Layered Distant Mountain Horizon Ring
-  const mountainMat = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.92, flatShading: true });
-  const mountainFarMat = new THREE.MeshStandardMaterial({ color: 0x40798c, roughness: 0.92, flatShading: true });
-  for (let i = 0; i < 16; i += 1) {
-    const angle = (Math.PI * 2 * i) / 16;
-    const dist = i % 2 === 0 ? 132 : 148;
-    const h = 24 + (i % 3) * 11;
-    const rad = 26 + (i % 2) * 8;
-    const peak = new THREE.Mesh(
-      new THREE.ConeGeometry(rad, h, 6),
-      i % 2 === 0 ? mountainMat : mountainFarMat
-    );
-    peak.position.set(Math.cos(angle) * dist, h * 0.42, Math.sin(angle) * dist);
-    peak.rotation.y = angle;
-    parent.add(peak);
-  }
-
-  // Soft Volumetric Clouds
-  const cloudMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.9,
-    metalness: 0.0,
-  });
-  const cloudPositions = [
-    [-46, 36, -64],
-    [38, 40, -70],
-    [-62, 37, 28],
-    [54, 38, 42],
-  ];
-
-  for (const [cx, cy, cz] of cloudPositions) {
-    const cloud = new THREE.Group();
-    cloud.position.set(cx, cy, cz);
-    const puffs = [
-      [0, 0, 0, 3.8],
-      [-3.3, -0.5, 0.4, 2.8],
-      [3.4, -0.4, -0.3, 2.9],
-      [1.2, 1.4, 0.2, 2.6],
-    ];
-    for (const [px, py, pz, r] of puffs) {
-      const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), cloudMat);
-      puff.position.set(px, py, pz);
-      cloud.add(puff);
-    }
-    parent.add(cloud);
-    animatedProps.push({ type: 'cloud', object: cloud, baseX: cx, phase: cx * 0.1 });
-  }
-
-  // Circling Stadium Blimp overhead
-  const blimp = new THREE.Group();
-  const hull = new THREE.Mesh(
-    new THREE.SphereGeometry(4.2, 18, 12),
-    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.2 })
-  );
-  hull.scale.set(0.95, 0.9, 2.4);
-  const stripe = new THREE.Mesh(
-    new THREE.CylinderGeometry(4.05, 4.05, 2.6, 18),
-    new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.4 })
-  );
-  stripe.rotation.x = Math.PI * 0.5;
-  const gondola = new THREE.Mesh(
-    new THREE.BoxGeometry(1.8, 1.2, 4.4),
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
-  );
-  gondola.position.y = -4.0;
-  blimp.add(hull, stripe, gondola);
-  blimp.position.set(0, 34, -40);
-  parent.add(blimp);
-  animatedProps.push({ type: 'blimp', object: blimp, radius: 52, height: 34 });
-}
-
-function buildSpawnAndPickupPads(parent, hazardTex) {
-  const padGeo = new THREE.CylinderGeometry(1.75, 1.9, 0.12, 20);
-
-  const playerPad = new THREE.Mesh(
-    padGeo,
-    new THREE.MeshStandardMaterial({
-      color: 0x22c55e,
-      emissive: 0x15803d,
-      emissiveIntensity: 0.35,
-      map: hazardTex || null,
-    })
-  );
-  playerPad.position.set(PLAYER_SPAWN.x, 0.06, PLAYER_SPAWN.z);
-  parent.add(playerPad);
-
-  for (const sp of ENEMY_SPAWNS) {
-    const ePad = new THREE.Mesh(
+  const addPadWithHalo = (x, z, color, emissiveColor) => {
+    const pad = new THREE.Mesh(
       padGeo,
       new THREE.MeshStandardMaterial({
-        color: sp.color,
-        emissive: sp.color,
-        emissiveIntensity: 0.2,
+        color: 0x1e2530,
+        emissive: emissiveColor,
+        emissiveIntensity: 0.25,
         map: hazardTex || null,
+        roughness: 0.45,
+        metalness: 0.5,
       })
     );
-    ePad.position.set(sp.x, 0.06, sp.z);
-    parent.add(ePad);
+    pad.position.set(x, 0.05, z);
+    parent.add(pad);
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.4,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const halo = new THREE.Mesh(ringGeo, haloMat);
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.set(x, 0.036, z);
+    parent.add(halo);
+    animatedProps.push({
+      type: 'respawnRing',
+      object: halo,
+      material: haloMat,
+      phase: x * 0.15 + z * 0.1,
+    });
+  };
+
+  addPadWithHalo(PLAYER_SPAWN.x, PLAYER_SPAWN.z, 0x22c55e, 0x15803d);
+
+  for (const sp of ENEMY_SPAWNS) {
+    addPadWithHalo(sp.x, sp.z, sp.color, sp.color);
   }
 
   for (const pad of PICKUP_PADS) {
     const color = pad.kind === 'weapon' ? 0xf59e0b : 0x38bdf8;
     const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.35, 1.45, 0.1, 18),
+      new THREE.CylinderGeometry(1.35, 1.45, 0.09, 20),
       new THREE.MeshStandardMaterial({
-        color,
+        color: 0x1e2530,
         emissive: color,
-        emissiveIntensity: 0.28,
+        emissiveIntensity: 0.24,
         map: hazardTex || null,
+        roughness: 0.45,
+        metalness: 0.5,
       })
     );
-    mesh.position.set(pad.x, 0.05, pad.z);
+    mesh.position.set(pad.x, 0.045, pad.z);
     parent.add(mesh);
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.36,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.48, 1.78, 26), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(pad.x, 0.034, pad.z);
+    parent.add(ring);
+    animatedProps.push({
+      type: 'respawnRing',
+      object: ring,
+      material: ringMat,
+      phase: pad.x * 0.2,
+    });
   }
 }
 
 function buildTurboPads(parent, animatedProps) {
   const baseMat = new THREE.MeshStandardMaterial({
     color: 0x0f172a,
-    roughness: 0.4,
-    metalness: 0.3,
+    roughness: 0.36,
+    metalness: 0.65,
   });
 
   TURBO_PADS.forEach((pad, idx) => {
@@ -992,25 +927,28 @@ function buildTurboPads(parent, animatedProps) {
     const frame = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.06, 5.2), baseMat);
     group.add(frame);
 
-    const chevronMat = new THREE.MeshStandardMaterial({
-      color: 0x22d3ee,
-      emissive: 0x06b6d4,
-      emissiveIntensity: 0.85,
-      roughness: 0.25,
-    });
-    for (const cz of [-1.4, 0, 1.4]) {
-      const bar = new THREE.Mesh(new THREE.ConeGeometry(1.2, 0.9, 3), chevronMat);
+    const chevronMats = [];
+    for (let cIdx = 0; cIdx < 3; cIdx += 1) {
+      const cz = -1.4 + cIdx * 1.4;
+      const chevronMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.85,
+        roughness: 0.2,
+      });
+      const bar = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.85, 3), chevronMat);
       bar.rotation.x = Math.PI * 0.5;
       bar.scale.set(1, 1, 0.12);
-      bar.position.set(0, 0.06, cz);
+      bar.position.set(0, 0.055, cz);
       group.add(bar);
+      chevronMats.push({ mat: chevronMat, offset: cIdx * 0.85 });
     }
 
     parent.add(group);
     animatedProps.push({
-      type: 'boostPad',
-      material: chevronMat,
-      phase: idx * 0.8,
+      type: 'boostPadWave',
+      chevrons: chevronMats,
+      phase: idx * 0.7,
     });
   });
 }

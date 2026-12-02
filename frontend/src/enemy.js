@@ -4,16 +4,31 @@ import { EnemyAIController } from './enemyAI.js';
 import { getCarSpec } from './cars.js';
 import { ARENA_HALF_SIZE } from './scene.js';
 
+function computeClosestLookX(selfKart, targets) {
+  if (!targets || targets.length === 0) return (selfKart.physics.steerAngle || 0) * 0.14;
+  let best = null;
+  let bestDistSq = 34 * 34;
+  for (const t of targets) {
+    if (!t || !t.alive || t.id === selfKart.id) continue;
+    const dx = t.physics.x - selfKart.physics.x;
+    const dz = t.physics.z - selfKart.physics.z;
+    const dSq = dx * dx + dz * dz;
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      best = { dx, dz };
+    }
+  }
+  if (!best) return (selfKart.physics.steerAngle || 0) * 0.14;
+  const yaw = selfKart.physics.yaw || 0;
+  const rightX = Math.cos(yaw);
+  const rightZ = -Math.sin(yaw);
+  return ((best.dx * rightX + best.dz * rightZ) / Math.max(1, Math.sqrt(bestDistSq))) * 0.06;
+}
+
 /**
  * AI-controlled enemy kart entity driven by EnemyAIController finite-state machine.
  */
 export class EnemyKart {
-  /**
-   * @param {import('three').Scene} scene
-   * @param {any} assets
-   * @param {{ id: string, name: string, carType?: string, color: number, x: number, z: number, yaw: number }} spawnSpec
-   * @param {number} index
-   */
   constructor(scene, assets, spawnSpec, index) {
     this.id = spawnSpec.id;
     this.name = spawnSpec.name;
@@ -31,6 +46,13 @@ export class EnemyKart {
     scene.add(this.visual.root);
 
     this.ai = new EnemyAIController(index);
+    this.isBraking = false;
+    this.smokeAccum = 0;
+    this.fireAccum = 0;
+    this.driftAccum = 0;
+    this.skidAccum = 0;
+    this.boostTrailAccum = 0;
+
     this.reset();
   }
 
@@ -45,6 +67,7 @@ export class EnemyKart {
     this.respawnTimer = 0;
     this.invulnerableTimer = 1.5;
     this.hitFlashTimer = 0;
+    this.isBraking = false;
 
     this.maxHealth = this.carSpec.maxHealth;
     this.health = this.maxHealth;
@@ -77,20 +100,12 @@ export class EnemyKart {
     this.weaponAmmo = Infinity;
     this.invulnerableTimer = 2.0;
     this.hitFlashTimer = 0;
+    this.isBraking = false;
     this.activePowerups.speedBoost = 0;
     this.activePowerups.shield = 0;
     this.activePowerups.weaponUpgrade = 0;
   }
 
-  /**
-   * Executes one AI + physics update step.
-   * @param {{
-   *   targets: Array<any>,
-   *   pickups: Array<any>,
-   *   obstacles: Array<any>,
-   *   dt: number
-   * }} ctx
-   */
   update(ctx) {
     const { targets, pickups, obstacles, dt } = ctx;
 
@@ -126,6 +141,9 @@ export class EnemyKart {
 
     this.aimYaw = decision.aimYaw;
     this.wantsFire = decision.wantsFire;
+    this.isBraking =
+      Boolean(decision.control.brake) ||
+      (decision.control.throttle < 0 && (this.physics.speed || 0) > 0.4);
 
     const boostBonus = this.activePowerups.speedBoost > 0 ? 1.28 : 0.94;
     stepKartPhysics(this.physics, decision.control, dt, {
@@ -135,12 +153,15 @@ export class EnemyKart {
     });
   }
 
-  syncVisual(camera, allowInvulnFlash = true) {
+  syncVisual(camera, allowInvulnFlash = true, dt = 1 / 60, allKarts = []) {
     const flash =
       this.hitFlashTimer > 0 ||
       (allowInvulnFlash &&
         this.invulnerableTimer > 0 &&
         Math.floor(this.invulnerableTimer * 12) % 2 === 0);
+    const mood = this.wantsFire ? 'angry' : null;
+    const lookX = computeClosestLookX(this, allKarts);
+
     syncKartVisual(
       this.visual,
       this.physics,
@@ -149,7 +170,8 @@ export class EnemyKart {
       this.alive,
       flash,
       this.health / this.maxHealth,
-      camera
+      camera,
+      { dt, isBraking: this.isBraking, mood, lookX }
     );
   }
 }

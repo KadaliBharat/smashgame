@@ -67,9 +67,21 @@ function createPowerupMesh(type) {
   const mat = new THREE.MeshStandardMaterial({
     color: cfg.color,
     emissive: cfg.color,
-    emissiveIntensity: 0.35,
-    roughness: 0.3,
+    emissiveIntensity: 0.85,
+    roughness: 0.25,
   });
+
+  const aura = new THREE.Mesh(
+    new THREE.SphereGeometry(1.02, 14, 10),
+    new THREE.MeshBasicMaterial({
+      color: cfg.color,
+      transparent: true,
+      opacity: 0.24,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  group.add(aura);
 
   if (type === 'health') {
     const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.15, 0.38), mat);

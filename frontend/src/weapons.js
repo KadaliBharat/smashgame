@@ -138,6 +138,17 @@ export class WeaponPickupManager {
         );
       }
       mesh.position.set(pad.x, 0.7, pad.z);
+      const aura = new THREE.Mesh(
+        new THREE.SphereGeometry(1.05, 14, 10),
+        new THREE.MeshBasicMaterial({
+          color: 0xf59e0b,
+          transparent: true,
+          opacity: 0.22,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      mesh.add(aura);
       scene.add(mesh);
 
       this.crates.push({

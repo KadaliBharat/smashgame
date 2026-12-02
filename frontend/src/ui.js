@@ -2,6 +2,12 @@ import { MATCH_STATES } from './gameManager.js';
 import { POWERUP_CONFIGS } from './powerups.js';
 import { WEAPON_CONFIGS } from './weapons.js';
 import { CAR_CATALOG, PAINT_COLORS } from './cars.js';
+import {
+  GRAPHICS_QUALITY_TIERS,
+  QUALITY_PRESETS,
+  loadSavedVisualSettings,
+  saveVisualSettings,
+} from './graphicsQuality.js';
 
 function escapeHtml(text) {
   return String(text)
@@ -13,31 +19,22 @@ function escapeHtml(text) {
 }
 
 /**
- * Renders and manages all cartoon UI screens and live HUD updates:
- * Main Menu, Instructions, Settings, Credits, HUD, Pause Menu, and Victory/Defeat End Screen.
+ * Renders and manages all cartoon UI screens, glassy animated HUD elements,
+ * quality/lighting settings, F3 FPS counter, and Victory confetti results screen.
  */
 export class UIManager {
-  /**
-   * @param {HTMLElement} container
-   * @param {{
-   *   onPlay: (playerName: string, carType: string, bodyColor: number) => void,
-   *   onLoadoutChange?: (carType: string, bodyColor: number) => void,
-   *   onResume: () => void,
-   *   onRestart: () => void,
-   *   onMainMenu: () => void,
-   *   onPauseButton: () => void,
-   *   onSettingsChange: (settings: any) => void,
-   * }} handlers
-   */
   constructor(container, handlers) {
     this.container = container;
     this.handlers = handlers;
 
+    const savedVisual = loadSavedVisualSettings();
     this.settings = {
       soundEnabled: true,
       volume: 0.65,
-      shadowQuality: 'medium',
-      arenaTheme: 'day',
+      quality: savedVisual.quality,
+      aoEnabled: savedVisual.aoEnabled,
+      timeOfDay: savedVisual.timeOfDay,
+      showFps: savedVisual.showFps,
       playerName: 'Racer',
     };
 
@@ -48,8 +45,33 @@ export class UIManager {
     this.highScores = [];
     this.backendOnline = false;
 
+    this._lastHp = null;
+    this._targetScore = 0;
+    this._displayScore = 0;
+    this._goSplashTimer = 0;
+
     this._renderSkeleton();
     this._bindEvents();
+    this._syncSettingsControls();
+  }
+
+  getSettings() {
+    return { ...this.settings };
+  }
+
+  toggleFpsCounter() {
+    this.settings.showFps = !this.settings.showFps;
+    saveVisualSettings(this.settings);
+    this._syncSettingsControls();
+    this.handlers.onSettingsChange?.({ ...this.settings });
+  }
+
+  updateFpsDisplay(fps, qualityId, resScale = 1.0) {
+    if (!this.fpsPill) return;
+    this.fpsPill.classList.toggle('hidden', !this.settings.showFps);
+    if (!this.settings.showFps) return;
+    const scaleTxt = resScale < 0.99 ? ` (${Math.round(resScale * 100)}%)` : '';
+    this.fpsPill.textContent = `${fps} FPS · ${qualityId.toUpperCase()}${scaleTxt}`;
   }
 
   setBackendStatus(online, highScores) {
@@ -70,9 +92,13 @@ export class UIManager {
     if (this.killFeed.length > 4) this.killFeed.length = 4;
     const feedEl = this.container.querySelector('#kill-feed');
     if (feedEl) {
-      feedEl.innerHTML = this.killFeed
-        .map((item) => `<div class="feed-item">${escapeHtml(item.text)}</div>`)
-        .join('');
+      const div = document.createElement('div');
+      div.className = 'feed-item';
+      div.textContent = message;
+      feedEl.prepend(div);
+      while (feedEl.children.length > 4) {
+        feedEl.lastElementChild?.remove();
+      }
     }
   }
 
@@ -80,6 +106,10 @@ export class UIManager {
     this.killFeed = [];
     const feedEl = this.container.querySelector('#kill-feed');
     if (feedEl) feedEl.innerHTML = '';
+  }
+
+  triggerGoSplash() {
+    this._goSplashTimer = 0.85;
   }
 
   setScreenState(matchState, endSummary = null) {
@@ -96,26 +126,38 @@ export class UIManager {
       matchState === MATCH_STATES.PAUSED;
     this.hudLayer.classList.toggle('hidden', !showHud);
 
+    if (matchState === MATCH_STATES.COUNTDOWN) {
+      this._lastHp = null;
+      this._targetScore = 0;
+      this._displayScore = 0;
+      this._goSplashTimer = 0;
+    }
+
     if (isEnded && endSummary) {
       this._populateEndScreen(matchState === MATCH_STATES.VICTORY, endSummary);
+    } else if (!isEnded && this.endConfettiLayer) {
+      this.endConfettiLayer.innerHTML = '';
     }
   }
 
-  updateCountdown(state, countdownTimer) {
+  updateCountdown(state, countdownTimer, dt = 0) {
     if (state === MATCH_STATES.COUNTDOWN) {
       this.countdownOverlay.classList.remove('hidden');
+      this.countdownText.className = '';
       const val = Math.max(1, Math.ceil(countdownTimer));
       this.countdownText.textContent = String(val);
+    } else if (state === MATCH_STATES.PLAYING && this._goSplashTimer > 0) {
+      this._goSplashTimer = Math.max(0, this._goSplashTimer - dt);
+      this.countdownOverlay.classList.remove('hidden');
+      this.countdownText.className = 'countdown-go';
+      this.countdownText.textContent = 'GO!';
     } else {
       this.countdownOverlay.classList.add('hidden');
+      this.countdownText.className = '';
     }
   }
 
-  /**
-   * Updates all live HUD elements smoothly.
-   */
-  updateHud({ player, enemies, scoreStats, standings, timerText, matchTimerSeconds }) {
-    // Health & Boost
+  updateHud({ player, enemies, scoreStats, standings, timerText, matchTimerSeconds, dt = 0.05 }) {
     const hpPct = Math.max(0, Math.min(100, (player.health / player.maxHealth) * 100));
     this.hpFill.style.width = `${hpPct}%`;
     this.hpFill.style.background =
@@ -124,19 +166,33 @@ export class UIManager {
       ? `${Math.round(player.health)} / ${player.maxHealth}`
       : `RESPAWNING (${Math.ceil(player.respawnTimer)}s)`;
 
+    if (this._lastHp !== null && player.health < this._lastHp && this.hpBarOuter) {
+      this.hpBarOuter.classList.remove('hp-damage-flash');
+      // Force CSS reflow cleanly so repeated hits retrigger flash animation
+      void this.hpBarOuter.offsetWidth;
+      this.hpBarOuter.classList.add('hp-damage-flash');
+    }
+    this._lastHp = player.health;
+
     const boostPct = Math.max(
       0,
       Math.min(100, (player.physics.boostEnergy / player.physics.maxBoostEnergy) * 100)
     );
     this.boostFill.style.width = `${boostPct}%`;
 
-    // Score & Timer
-    this.scoreValue.textContent = String(scoreStats.score);
+    // Smooth animated score count-up ticker
+    this._targetScore = scoreStats.score;
+    if (this._displayScore < this._targetScore) {
+      const step = Math.max(1, Math.ceil((this._targetScore - this._displayScore) * Math.min(1, dt * 12)));
+      this._displayScore = Math.min(this._targetScore, this._displayScore + step);
+    } else {
+      this._displayScore = this._targetScore;
+    }
+    this.scoreValue.textContent = String(this._displayScore);
     this.elimsValue.textContent = String(scoreStats.eliminations);
     this.timerValue.textContent = timerText;
     this.timerValue.classList.toggle('timer-urgent', matchTimerSeconds <= 15);
 
-    // Current Weapon
     const wCfg = WEAPON_CONFIGS[player.weaponType] || WEAPON_CONFIGS.blaster;
     this.weaponIcon.src = wCfg.icon;
     this.weaponName.textContent = wCfg.label;
@@ -144,7 +200,6 @@ export class UIManager {
       ? `AMMO: ${player.weaponAmmo}`
       : 'AMMO: ∞';
 
-    // Active Power-ups
     const activeBadges = [];
     if (player.activePowerups.speedBoost > 0) {
       activeBadges.push(
@@ -163,7 +218,6 @@ export class UIManager {
     }
     this.powerupBar.innerHTML = activeBadges.join('');
 
-    // Enemy Health + Leaderboard mini-indicators
     const scoreById = new Map(standings.map((s) => [s.id, s]));
     this.enemyIndicators.innerHTML = enemies
       .map((e) => {
@@ -186,8 +240,8 @@ export class UIManager {
     this.endTitle.textContent = isVictory ? 'VICTORY!' : 'DEFEAT';
     this.endTitle.className = `end-title ${isVictory ? 'win' : 'lose'}`;
     this.endSubtitle.textContent = isVictory
-      ? 'You ruled the Smash Cars Arena!'
-      : 'Rival karts outscored you this round. Rematch?';
+      ? 'You dominated the Smash Cars Arena!'
+      : 'Rival drivers outscored you this round. Rematch?';
 
     this.endScore.textContent = String(summary.scoreStats.score);
     this.endElims.textContent = String(summary.scoreStats.eliminations);
@@ -209,6 +263,27 @@ export class UIManager {
       this.highScores = summary.highScores;
     }
     this._renderHighScoreRows();
+    this._spawnEndConfetti(isVictory ? 36 : 0);
+  }
+
+  _spawnEndConfetti(count) {
+    if (!this.endConfettiLayer) return;
+    if (count <= 0) {
+      this.endConfettiLayer.innerHTML = '';
+      return;
+    }
+    const palette = ['#f59e0b', '#fbbf24', '#e2e8f0', '#94a3b8'];
+    const pieces = [];
+    for (let i = 0; i < count; i += 1) {
+      const left = ((i * 37) % 100).toFixed(1);
+      const delay = ((i % 12) * 0.22).toFixed(2);
+      const dur = (2.8 + (i % 7) * 0.35).toFixed(2);
+      const color = palette[i % palette.length];
+      pieces.push(
+        `<span class="confetti-piece" style="left:${left}%;background:${color};animation-delay:-${delay}s;animation-duration:${dur}s"></span>`
+      );
+    }
+    this.endConfettiLayer.innerHTML = pieces.join('');
   }
 
   _renderHighScoreRows() {
@@ -253,13 +328,20 @@ export class UIManager {
       `
     ).join('');
 
+    const qualityOptionsHtml = GRAPHICS_QUALITY_TIERS.map(
+      (tier) =>
+        `<option value="${tier}">${escapeHtml(QUALITY_PRESETS[tier].label)}</option>`
+    ).join('');
+
     this.container.innerHTML = `
+      <div id="fps-pill" class="fps-pill hidden">60 FPS</div>
+
       <!-- MAIN MENU -->
       <div id="menu-screen" class="overlay-screen interactive">
         <div class="cartoon-card menu-card">
           <div class="logo-badge">SMASH CARS</div>
-          <h1 class="game-title">ARENA <span class="version-pill">v3.0</span></h1>
-          <p class="menu-tagline">Cartoon Cars &amp; Forward Fire Edition — 1 vs 4 AI Brawl</p>
+          <h1 class="game-title">ARENA <span class="version-pill">PBR</span></h1>
+          <p class="menu-tagline">Modern Motorsport Combat — 1 vs 4 AI Arena</p>
 
           <div class="name-row">
             <label for="player-name-input">Driver Name</label>
@@ -278,7 +360,7 @@ export class UIManager {
             <button id="btn-play" class="btn-cartoon btn-play">PLAY NOW</button>
             <div class="menu-sub-buttons">
               <button id="btn-open-instructions" class="btn-cartoon btn-secondary">Controls</button>
-              <button id="btn-open-settings" class="btn-cartoon btn-secondary">Settings</button>
+              <button id="btn-open-settings" class="btn-cartoon btn-secondary">Graphics &amp; Audio</button>
               <button id="btn-open-credits" class="btn-cartoon btn-secondary">Credits</button>
             </div>
           </div>
@@ -300,6 +382,7 @@ export class UIManager {
             <div><kbd>D</kbd> / <kbd>→</kbd></div><div>Turn Right</div>
             <div><kbd>Space</kbd> / <kbd>Enter</kbd></div><div>Fire Weapon Forward</div>
             <div><kbd>Shift</kbd></div><div>Nitro Speed Boost</div>
+            <div><kbd>F3</kbd></div><div>Toggle FPS Counter</div>
             <div><kbd>Esc</kbd></div><div>Pause Game</div>
           </div>
           <p class="modal-tip">
@@ -314,8 +397,28 @@ export class UIManager {
       <!-- SETTINGS MODAL -->
       <div id="settings-modal" class="overlay-screen interactive hidden">
         <div class="cartoon-card modal-card">
-          <h2>Settings</h2>
+          <h2>Graphics &amp; Audio</h2>
           <div class="settings-list">
+            <label class="setting-item">
+              <span>Graphics Quality</span>
+              <select id="set-quality">${qualityOptionsHtml}</select>
+            </label>
+            <label class="setting-item">
+              <span>Ambient Occlusion (Med+)</span>
+              <input id="set-ao" type="checkbox" />
+            </label>
+            <label class="setting-item">
+              <span>Time of Day</span>
+              <select id="set-time-of-day">
+                <option value="day">Clear Daylight</option>
+                <option value="sunset">Golden Hour</option>
+                <option value="night">Night Floodlit</option>
+              </select>
+            </label>
+            <label class="setting-item">
+              <span>Show FPS Counter (F3)</span>
+              <input id="set-fps" type="checkbox" />
+            </label>
             <label class="setting-item">
               <span>Sound Effects</span>
               <input id="set-sound" type="checkbox" checked />
@@ -323,21 +426,6 @@ export class UIManager {
             <label class="setting-item">
               <span>Master Volume</span>
               <input id="set-volume" type="range" min="0" max="1" step="0.05" value="0.65" />
-            </label>
-            <label class="setting-item">
-              <span>Shadow Quality</span>
-              <select id="set-shadows">
-                <option value="medium" selected>Medium (Recommended)</option>
-                <option value="high">High</option>
-                <option value="off">Off (Max FPS)</option>
-              </select>
-            </label>
-            <label class="setting-item">
-              <span>Arena Theme</span>
-              <select id="set-theme">
-                <option value="day" selected>Sunny Stadium</option>
-                <option value="night">Neon Night</option>
-              </select>
             </label>
           </div>
           <button id="btn-close-settings" class="btn-cartoon">Save & Close</button>
@@ -350,8 +438,8 @@ export class UIManager {
           <h2>Credits & Tech Stack</h2>
           <p class="modal-tip">
             <strong>Smash Cars Arena</strong><br/>
-            3D WebGL 2 Engine: Three.js + Vite + ES Modules<br/>
-            3D Assets: Low-Poly GLB + Blender Pipeline<br/>
+            3D WebGL 2 Engine: Three.js + Post-Processing + ES Modules<br/>
+            3D Assets: Procedural Shader / Geometry &amp; Low-Poly GLB Pipeline<br/>
             Optional Score API: Python 3.13 + FastAPI + SQLite<br/>
             Cloud Stack: AWS EC2 Ubuntu 24.04 · Nginx · Terraform · GitHub Actions
           </p>
@@ -364,7 +452,7 @@ export class UIManager {
         <div class="hud-top-left">
           <div class="hud-panel">
             <div class="bar-label"><span>HEALTH</span><span id="hud-hp-text">100 / 100</span></div>
-            <div class="hud-bar"><div id="hud-hp-fill" class="hud-bar-fill hp"></div></div>
+            <div id="hud-hp-outer" class="hud-bar"><div id="hud-hp-fill" class="hud-bar-fill hp"></div></div>
             <div class="bar-label boost-label"><span>NITRO (SHIFT)</span></div>
             <div class="hud-bar slim"><div id="hud-boost-fill" class="hud-bar-fill boost"></div></div>
             <div id="hud-powerups" class="powerup-row"></div>
@@ -412,6 +500,7 @@ export class UIManager {
           <div class="pause-actions">
             <button id="btn-resume" class="btn-cartoon btn-play">Resume</button>
             <button id="btn-restart" class="btn-cartoon">Restart Match</button>
+            <button id="btn-pause-settings" class="btn-cartoon btn-secondary">Graphics &amp; Audio</button>
             <button id="btn-pause-menu" class="btn-cartoon btn-danger">Main Menu</button>
           </div>
         </div>
@@ -419,6 +508,7 @@ export class UIManager {
 
       <!-- END SCREEN -->
       <div id="end-screen" class="overlay-screen interactive hidden">
+        <div id="end-confetti" class="confetti-layer"></div>
         <div class="cartoon-card end-card">
           <h2 id="end-title" class="end-title win">VICTORY!</h2>
           <p id="end-subtitle" class="end-subtitle"></p>
@@ -443,15 +533,18 @@ export class UIManager {
       </div>
     `;
 
+    this.fpsPill = this.container.querySelector('#fps-pill');
     this.menuScreen = this.container.querySelector('#menu-screen');
     this.pauseScreen = this.container.querySelector('#pause-screen');
     this.endScreen = this.container.querySelector('#end-screen');
+    this.endConfettiLayer = this.container.querySelector('#end-confetti');
     this.hudLayer = this.container.querySelector('#hud-layer');
 
     this.instructionsModal = this.container.querySelector('#instructions-modal');
     this.settingsModal = this.container.querySelector('#settings-modal');
     this.creditsModal = this.container.querySelector('#credits-modal');
 
+    this.hpBarOuter = this.container.querySelector('#hud-hp-outer');
     this.hpFill = this.container.querySelector('#hud-hp-fill');
     this.hpText = this.container.querySelector('#hud-hp-text');
     this.boostFill = this.container.querySelector('#hud-boost-fill');
@@ -473,6 +566,22 @@ export class UIManager {
     this.endHits = this.container.querySelector('#end-hits');
     this.endStandings = this.container.querySelector('#end-standings');
     this.highScoresList = this.container.querySelector('#high-scores-list');
+  }
+
+  _syncSettingsControls() {
+    const qualitySelect = this.container.querySelector('#set-quality');
+    const aoCheck = this.container.querySelector('#set-ao');
+    const todSelect = this.container.querySelector('#set-time-of-day');
+    const fpsCheck = this.container.querySelector('#set-fps');
+
+    if (qualitySelect) qualitySelect.value = this.settings.quality;
+    if (aoCheck) {
+      aoCheck.disabled = this.settings.quality === 'low';
+      aoCheck.checked = this.settings.quality !== 'low' && this.settings.aoEnabled;
+    }
+    if (todSelect) todSelect.value = this.settings.timeOfDay;
+    if (fpsCheck) fpsCheck.checked = this.settings.showFps;
+    if (this.fpsPill) this.fpsPill.classList.toggle('hidden', !this.settings.showFps);
   }
 
   _bindEvents() {
@@ -504,26 +613,14 @@ export class UIManager {
         this.handlers.onLoadoutChange?.(this.selectedCarId, this.selectedColorHex);
       });
     });
-    this.container.querySelector('#btn-resume').addEventListener('click', () => {
-      this.handlers.onResume();
-    });
-    this.container.querySelector('#btn-restart').addEventListener('click', () => {
-      this.handlers.onRestart();
-    });
-    this.container.querySelector('#btn-pause-menu').addEventListener('click', () => {
-      this.handlers.onMainMenu();
-    });
-    this.container.querySelector('#btn-hud-pause').addEventListener('click', () => {
-      this.handlers.onPauseButton();
-    });
-    this.container.querySelector('#btn-play-again').addEventListener('click', () => {
-      this.handlers.onRestart();
-    });
-    this.container.querySelector('#btn-end-menu').addEventListener('click', () => {
-      this.handlers.onMainMenu();
-    });
 
-    // Modals
+    this.container.querySelector('#btn-resume').addEventListener('click', () => this.handlers.onResume());
+    this.container.querySelector('#btn-restart').addEventListener('click', () => this.handlers.onRestart());
+    this.container.querySelector('#btn-pause-menu').addEventListener('click', () => this.handlers.onMainMenu());
+    this.container.querySelector('#btn-hud-pause').addEventListener('click', () => this.handlers.onPauseButton());
+    this.container.querySelector('#btn-play-again').addEventListener('click', () => this.handlers.onRestart());
+    this.container.querySelector('#btn-end-menu').addEventListener('click', () => this.handlers.onMainMenu());
+
     this.container.querySelector('#btn-open-instructions').addEventListener('click', () => {
       this.instructionsModal.classList.remove('hidden');
     });
@@ -532,6 +629,11 @@ export class UIManager {
     });
 
     this.container.querySelector('#btn-open-settings').addEventListener('click', () => {
+      this._syncSettingsControls();
+      this.settingsModal.classList.remove('hidden');
+    });
+    this.container.querySelector('#btn-pause-settings')?.addEventListener('click', () => {
+      this._syncSettingsControls();
       this.settingsModal.classList.remove('hidden');
     });
     this.container.querySelector('#btn-close-settings').addEventListener('click', () => {
@@ -545,23 +647,37 @@ export class UIManager {
       this.creditsModal.classList.add('hidden');
     });
 
-    // Settings inputs
+    const qualitySelect = this.container.querySelector('#set-quality');
+    const aoCheck = this.container.querySelector('#set-ao');
+    const todSelect = this.container.querySelector('#set-time-of-day');
+    const fpsCheck = this.container.querySelector('#set-fps');
     const soundCheck = this.container.querySelector('#set-sound');
     const volumeRange = this.container.querySelector('#set-volume');
-    const shadowSelect = this.container.querySelector('#set-shadows');
-    const themeSelect = this.container.querySelector('#set-theme');
 
-    const emitSettings = () => {
+    const emitSettings = (qualityChanged = false) => {
+      const nextQuality = qualitySelect.value;
+      const preset = QUALITY_PRESETS[nextQuality] || QUALITY_PRESETS.high;
+      this.settings.quality = nextQuality;
+      if (qualityChanged) {
+        this.settings.aoEnabled = preset.aoEnabled;
+      } else {
+        this.settings.aoEnabled = nextQuality !== 'low' && aoCheck.checked;
+      }
+      this.settings.timeOfDay = todSelect.value;
+      this.settings.showFps = fpsCheck.checked;
       this.settings.soundEnabled = soundCheck.checked;
       this.settings.volume = parseFloat(volumeRange.value);
-      this.settings.shadowQuality = shadowSelect.value;
-      this.settings.arenaTheme = themeSelect.value;
-      this.handlers.onSettingsChange({ ...this.settings });
+
+      saveVisualSettings(this.settings);
+      this._syncSettingsControls();
+      this.handlers.onSettingsChange?.({ ...this.settings });
     };
 
-    soundCheck.addEventListener('change', emitSettings);
-    volumeRange.addEventListener('input', emitSettings);
-    shadowSelect.addEventListener('change', emitSettings);
-    themeSelect.addEventListener('change', emitSettings);
+    qualitySelect.addEventListener('change', () => emitSettings(true));
+    aoCheck.addEventListener('change', () => emitSettings(false));
+    todSelect.addEventListener('change', () => emitSettings(false));
+    fpsCheck.addEventListener('change', () => emitSettings(false));
+    soundCheck.addEventListener('change', () => emitSettings(false));
+    volumeRange.addEventListener('input', () => emitSettings(false));
   }
 }

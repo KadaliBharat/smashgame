@@ -4,13 +4,6 @@ const _projVec = new THREE.Vector3();
 
 /**
  * Projects a 3D world point into 2D viewport pixel coordinates.
- * @param {number} worldX
- * @param {number} worldY
- * @param {number} worldZ
- * @param {THREE.Camera} camera
- * @param {number} viewportWidth
- * @param {number} viewportHeight
- * @returns {{ x: number, y: number, visible: boolean }}
  */
 export function projectWorldToScreen(
   worldX,
@@ -34,8 +27,6 @@ export function projectWorldToScreen(
 
 /**
  * Formats damage, shield-block, and elimination popup strings and CSS variants.
- * @param {{ kind: 'damage' | 'shield' | 'elimination', damage?: number, weaponType?: string }} info
- * @returns {{ text: string, variant: 'normal' | 'crit' | 'shield' | 'ko' }}
  */
 export function formatDamagePopup(info) {
   if (info.kind === 'elimination') {
@@ -53,12 +44,10 @@ export function formatDamagePopup(info) {
 }
 
 /**
- * Renders 2D projected floating damage numbers and snappy X hit markers over the 3D arena.
+ * Renders 2D projected floating damage numbers, snappy X hit markers,
+ * and stylized comic-book "SMASH!" bursts over the 3D arena.
  */
 export class CombatFeedbackOverlay {
-  /**
-   * @param {HTMLElement} parentContainer
-   */
   constructor(parentContainer) {
     this.root = document.createElement('div');
     this.root.id = 'combat-feedback-layer';
@@ -79,30 +68,13 @@ export class CombatFeedbackOverlay {
     this.hitMarkerTimer = 0;
   }
 
-  /**
-   * Flashes a crisp hit marker cross at screen coordinates.
-   * @param {number} screenX
-   * @param {number} screenY
-   * @param {'normal' | 'crit' | 'shield' | 'ko'} [variant='normal']
-   */
   triggerHitMarker(screenX, screenY, variant = 'normal') {
-    this.hitMarkerTimer = variant === 'ko' ? 0.28 : 0.18;
+    this.hitMarkerTimer = variant === 'ko' ? 0.3 : 0.18;
     this.hitMarkerEl.style.left = `${screenX}px`;
     this.hitMarkerEl.style.top = `${screenY}px`;
     this.hitMarkerEl.className = `hit-marker hit-marker-${variant}`;
   }
 
-  /**
-   * Spawns a floating world-anchored damage/shield/KO popup.
-   * @param {{
-   *   worldX: number,
-   *   worldY?: number,
-   *   worldZ: number,
-   *   kind: 'damage' | 'shield' | 'elimination',
-   *   damage?: number,
-   *   weaponType?: string
-   * }} opts
-   */
   spawnFloatingPopup(opts) {
     const { text, variant } = formatDamagePopup(opts);
     const el = document.createElement('div');
@@ -115,14 +87,33 @@ export class CombatFeedbackOverlay {
       worldX: opts.worldX + (Math.random() - 0.5) * 0.9,
       worldY: opts.worldY ?? 2.2,
       worldZ: opts.worldZ + (Math.random() - 0.5) * 0.9,
+      rotDeg: (Math.random() - 0.5) * (variant === 'crit' || variant === 'ko' ? 14 : 6),
       age: 0,
-      lifetime: variant === 'ko' ? 1.05 : 0.8,
+      lifetime: variant === 'ko' ? 1.15 : 0.82,
     });
   }
 
   /**
-   * Updates projected screen coordinates, float motion, and expiration cleanup.
+   * Spawns a stylized cartoon comic-book exclamation burst ("SMASH!", "BAM!", "BOOM!")
    */
+  spawnSmashBurst(worldX, worldY, worldZ, label = 'SMASH!') {
+    const el = document.createElement('div');
+    el.className = 'dmg-popup comic-smash-burst';
+    el.innerHTML = `<span class="comic-starburst">${label}</span>`;
+    this.root.appendChild(el);
+
+    this.popups.push({
+      el,
+      worldX,
+      worldY: worldY + 1.1,
+      worldZ,
+      rotDeg: (Math.random() - 0.5) * 16,
+      age: 0,
+      lifetime: 0.95,
+      isComic: true,
+    });
+  }
+
   update(dt, camera, viewportWidth, viewportHeight) {
     if (this.hitMarkerTimer > 0) {
       this.hitMarkerTimer = Math.max(0, this.hitMarkerTimer - dt);
@@ -141,7 +132,7 @@ export class CombatFeedbackOverlay {
       }
 
       const progress = p.age / p.lifetime;
-      const riseOffset = progress * 2.4;
+      const riseOffset = progress * (p.isComic ? 3.1 : 2.5);
       const projected = projectWorldToScreen(
         p.worldX,
         p.worldY + riseOffset,
@@ -156,10 +147,20 @@ export class CombatFeedbackOverlay {
         continue;
       }
 
-      const popScale = progress < 0.15 ? 0.8 + (progress / 0.15) * 0.35 : 1.15 - progress * 0.25;
-      const opacity = progress > 0.65 ? Math.max(0, 1 - (progress - 0.65) / 0.35) : 1;
+      // Snappy elastic pop scale curve
+      let popScale;
+      if (progress < 0.14) {
+        const k = progress / 0.14;
+        popScale = 0.4 + k * 0.98;
+      } else if (progress < 0.28) {
+        const k = (progress - 0.14) / 0.14;
+        popScale = 1.38 - k * 0.26;
+      } else {
+        popScale = 1.12 - (progress - 0.28) * 0.22;
+      }
+      const opacity = progress > 0.68 ? Math.max(0, 1 - (progress - 0.68) / 0.32) : 1;
 
-      p.el.style.transform = `translate3d(${projected.x}px, ${projected.y}px, 0) translate(-50%, -50%) scale(${popScale.toFixed(2)})`;
+      p.el.style.transform = `translate3d(${projected.x}px, ${projected.y}px, 0) translate(-50%, -50%) rotate(${p.rotDeg.toFixed(1)}deg) scale(${popScale.toFixed(2)})`;
       p.el.style.opacity = opacity.toFixed(2);
     }
   }

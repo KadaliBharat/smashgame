@@ -16,6 +16,8 @@ import { ScoreTracker } from './scoring.js';
 import { GameManager, MATCH_STATES } from './gameManager.js';
 import { AudioController } from './audio.js';
 import { checkBackendHealth, fetchHighScores, submitMatchScore } from './api.js';
+import { AimReticle3D } from './aimReticle.js';
+import { CombatFeedbackOverlay, projectWorldToScreen } from './combatFeedback.js';
 
 /**
  * Full Smash Cars Arena game loop integrating 3D rendering, physics, collisions,
@@ -44,6 +46,8 @@ export class SmashCarsGame {
     this.manager = new GameManager();
     this.audio = new AudioController();
     this.ui = null;
+    this.aimReticle = null;
+    this.combatFeedback = null;
 
     this.playerName = 'Racer';
     this.backendAvailable = false;
@@ -82,6 +86,7 @@ export class SmashCarsGame {
     this.projectiles = new ProjectileManager(this.arena.scene, this.assets, this.effects);
     this.weaponPickups = new WeaponPickupManager(this.arena.scene, this.assets);
     this.powerups = new PowerupManager(this.arena.scene);
+    this.aimReticle = new AimReticle3D(this.arena.scene);
 
     this.scoring.reset(this.allKarts);
 
@@ -94,6 +99,7 @@ export class SmashCarsGame {
 
   attachUI(ui) {
     this.ui = ui;
+    this.combatFeedback = new CombatFeedbackOverlay(ui.container);
     this.ui.setScreenState(this.manager.state);
     this.ui.setBackendStatus(this.backendAvailable, this.scoring.getLocalHighScores());
   }
@@ -167,6 +173,7 @@ export class SmashCarsGame {
     if (!changed) return;
     if (this.manager.state === MATCH_STATES.PAUSED) {
       this.input?.exitPointerLock();
+      this.aimReticle?.hide();
     }
     this.ui?.setScreenState(this.manager.state);
   }
@@ -186,6 +193,8 @@ export class SmashCarsGame {
     this.weaponPickups.reset();
     this.powerups.reset();
     this.scoring.reset(this.allKarts);
+    this.aimReticle?.hide();
+    this.combatFeedback?.clear();
   }
 
   _onResize() {
@@ -241,9 +250,17 @@ export class SmashCarsGame {
       return;
     }
 
-    // 1. Update player and 4 AI enemies
+    // 1. Update player, 3D aim reticle, and 4 AI enemies
     const control = this.input.getControlState();
     this.player.update(control, this.gameCamera.camera, dt);
+    this.aimReticle?.update({
+      player: this.player,
+      enemies: this.enemies,
+      obstacles: this.arena.obstacles,
+      arenaHalfSize: ARENA_HALF_SIZE,
+      dt,
+      elapsed: this.elapsed,
+    });
 
     const allPickups = [...this.weaponPickups.crates, ...this.powerups.items];
     for (const enemy of this.enemies) {
@@ -339,11 +356,51 @@ export class SmashCarsGame {
       if (ev.type === 'explosion') {
         this.audio.playExplosion();
       } else if (ev.type === 'hit') {
-        if (ev.attackerId === 'player' && !ev.blockedByShield) {
-          this.scoring.recordHit('player');
-          this.audio.playHit();
-        } else if (ev.attackerId && ev.attackerId !== ev.victimId && !ev.blockedByShield) {
+        if (ev.attackerId === 'player') {
+          this.aimReticle?.triggerHitPulse();
+          const projected = projectWorldToScreen(
+            ev.x,
+            1.4,
+            ev.z,
+            this.gameCamera.camera,
+            window.innerWidth,
+            window.innerHeight
+          );
+          const markerX = projected.visible ? projected.x : window.innerWidth * 0.5;
+          const markerY = projected.visible ? projected.y : window.innerHeight * 0.5;
+
+          if (ev.blockedByShield) {
+            this.audio.playShieldBlock();
+            this.combatFeedback?.triggerHitMarker(markerX, markerY, 'shield');
+            this.combatFeedback?.spawnFloatingPopup({
+              worldX: ev.x,
+              worldZ: ev.z,
+              kind: 'shield',
+            });
+          } else if (ev.damage > 0) {
+            this.scoring.recordHit('player');
+            this.audio.playHit();
+            const isHeavy = ev.damage >= 35 || ev.weaponType === 'rocket' || ev.weaponType === 'bomb';
+            this.combatFeedback?.triggerHitMarker(markerX, markerY, isHeavy ? 'crit' : 'normal');
+            this.combatFeedback?.spawnFloatingPopup({
+              worldX: ev.x,
+              worldZ: ev.z,
+              kind: 'damage',
+              damage: ev.damage,
+              weaponType: ev.weaponType,
+            });
+          }
+        } else if (ev.attackerId && ev.attackerId !== ev.victimId && !ev.blockedByShield && ev.damage > 0) {
           this.scoring.recordHit(ev.attackerId);
+          if (ev.victimId === 'player') {
+            this.combatFeedback?.spawnFloatingPopup({
+              worldX: ev.x,
+              worldZ: ev.z,
+              kind: 'damage',
+              damage: ev.damage,
+              weaponType: ev.weaponType,
+            });
+          }
         }
       } else if (ev.type === 'elimination') {
         this.scoring.recordElimination(ev.attackerId, ev.victimId);
@@ -351,6 +408,26 @@ export class SmashCarsGame {
         const victim = kartById.get(ev.victimId);
         if (ev.attackerId === 'player') {
           this.audio.playElimination();
+          this.aimReticle?.triggerHitPulse();
+          const projected = projectWorldToScreen(
+            ev.x,
+            1.6,
+            ev.z,
+            this.gameCamera.camera,
+            window.innerWidth,
+            window.innerHeight
+          );
+          this.combatFeedback?.triggerHitMarker(
+            projected.visible ? projected.x : window.innerWidth * 0.5,
+            projected.visible ? projected.y : window.innerHeight * 0.5,
+            'ko'
+          );
+          this.combatFeedback?.spawnFloatingPopup({
+            worldX: ev.x,
+            worldY: 2.5,
+            worldZ: ev.z,
+            kind: 'elimination',
+          });
         }
         if (attacker && victim) {
           this.ui?.pushKillFeed(`${attacker.name} smashed ${victim.name}!`);
@@ -361,6 +438,8 @@ export class SmashCarsGame {
 
   async _handleMatchEnd() {
     this.input?.exitPointerLock();
+    this.aimReticle?.hide();
+    this.combatFeedback?.clear();
     const won = this.manager.state === MATCH_STATES.VICTORY;
     if (won) this.audio.playVictory();
     else this.audio.playDefeat();
@@ -409,5 +488,6 @@ export class SmashCarsGame {
     }
 
     this.arena.renderer.render(this.arena.scene, this.gameCamera.camera);
+    this.combatFeedback?.update(dt, this.gameCamera.camera, window.innerWidth, window.innerHeight);
   }
 }

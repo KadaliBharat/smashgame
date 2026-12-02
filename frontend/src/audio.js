@@ -76,6 +76,10 @@ export class AudioController {
     this._playTone({ freq: 440, endFreq: 280, duration: 0.09, type: 'square', gain: 0.14 });
   }
 
+  playShieldBlock() {
+    this._playTone({ freq: 920, endFreq: 1320, duration: 0.11, type: 'sine', gain: 0.16 });
+  }
+
   playPickup() {
     this._playTone({ freq: 523, endFreq: 784, duration: 0.12, type: 'triangle', gain: 0.22 });
     this._playTone({ freq: 784, endFreq: 1046, duration: 0.14, type: 'triangle', gain: 0.22, delay: 0.09 });

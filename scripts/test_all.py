@@ -37,11 +37,12 @@ def main() -> None:
         print("Skipping pytest (install backend/requirements.txt to run API tests).")
 
     terraform_cmd = shutil.which("terraform")
-    if terraform_cmd:
+    tf_dir = ROOT_DIR / "infrastructure" / "terraform"
+    if terraform_cmd and tf_dir.exists():
         print("\nChecking Terraform formatting...")
         subprocess.run(
             [terraform_cmd, "fmt", "-check", "-recursive"],
-            cwd=ROOT_DIR / "infrastructure" / "terraform",
+            cwd=tf_dir,
             check=True,
         )
 

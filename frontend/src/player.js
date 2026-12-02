@@ -32,6 +32,10 @@ export class PlayerKart {
   reset() {
     this.physics = createKartPhysicsState(PLAYER_SPAWN.x, PLAYER_SPAWN.z, PLAYER_SPAWN.yaw);
     this.aimYaw = PLAYER_SPAWN.yaw;
+    this.aimTarget = {
+      x: PLAYER_SPAWN.x + Math.sin(PLAYER_SPAWN.yaw) * 20,
+      z: PLAYER_SPAWN.z + Math.cos(PLAYER_SPAWN.yaw) * 20,
+    };
     this.alive = true;
     this.respawnTimer = 0;
     this.invulnerableTimer = 1.5;
@@ -56,6 +60,10 @@ export class PlayerKart {
   respawn() {
     this.physics = createKartPhysicsState(PLAYER_SPAWN.x, PLAYER_SPAWN.z, PLAYER_SPAWN.yaw);
     this.aimYaw = PLAYER_SPAWN.yaw;
+    this.aimTarget = {
+      x: PLAYER_SPAWN.x + Math.sin(PLAYER_SPAWN.yaw) * 20,
+      z: PLAYER_SPAWN.z + Math.cos(PLAYER_SPAWN.yaw) * 20,
+    };
     this.alive = true;
     this.health = this.maxHealth;
     this.weaponType = 'blaster';
@@ -98,13 +106,17 @@ export class PlayerKart {
     const speedMultiplier = this.activePowerups.speedBoost > 0 ? 1.32 : 1.0;
     stepKartPhysics(this.physics, control, dt, { speedMultiplier });
 
-    // Compute world turret aim yaw
+    // Compute world turret aim yaw and 3D aim target point
     if (control.isPointerLocked) {
       this.aimYaw = this.physics.yaw + control.pointerAimOffset;
+      this.aimTarget.x = this.physics.x + Math.sin(this.aimYaw) * 24;
+      this.aimTarget.z = this.physics.z + Math.cos(this.aimYaw) * 24;
     } else if (camera) {
       this.aimRaycaster.setFromCamera(control.mouseNdc, camera);
       const hit = this.aimRaycaster.ray.intersectPlane(this.aimPlane, this.aimPoint);
       if (hit) {
+        this.aimTarget.x = this.aimPoint.x;
+        this.aimTarget.z = this.aimPoint.z;
         const dx = this.aimPoint.x - this.physics.x;
         const dz = this.aimPoint.z - this.physics.z;
         if (dx * dx + dz * dz > 0.25) {

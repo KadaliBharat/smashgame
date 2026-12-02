@@ -683,3 +683,96 @@ body,
     padding: 0.35rem 0.9rem;
   }
 }
+
+/* 3D Combat Feedback: Hit Markers & Floating Damage Numbers */
+.combat-feedback-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.hit-marker {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.hm-arm {
+  position: absolute;
+  width: 11px;
+  height: 3px;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.85);
+}
+
+.hm-tl {
+  top: 6px;
+  left: 3px;
+  transform: rotate(45deg);
+}
+
+.hm-tr {
+  top: 6px;
+  right: 3px;
+  transform: rotate(-45deg);
+}
+
+.hm-bl {
+  bottom: 6px;
+  left: 3px;
+  transform: rotate(-45deg);
+}
+
+.hm-br {
+  bottom: 6px;
+  right: 3px;
+  transform: rotate(45deg);
+}
+
+.hit-marker-crit .hm-arm,
+.hit-marker-ko .hm-arm {
+  background: #ff4d3d;
+  width: 14px;
+  height: 4px;
+}
+
+.hit-marker-shield .hm-arm {
+  background: #38bdf8;
+}
+
+.dmg-popup {
+  position: fixed;
+  top: 0;
+  left: 0;
+  font-weight: 900;
+  font-size: 1.25rem;
+  letter-spacing: 0.03em;
+  text-shadow: 0 2px 0 #020617, 0 4px 10px rgba(0, 0, 0, 0.75);
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+
+.dmg-normal {
+  color: #fde047;
+}
+
+.dmg-crit {
+  color: #ff6b2c;
+  font-size: 1.6rem;
+}
+
+.dmg-shield {
+  color: #38bdf8;
+  font-size: 1.1rem;
+}
+
+.dmg-ko {
+  color: #4ade80;
+  font-size: 1.75rem;
+}
+

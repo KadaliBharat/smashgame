@@ -478,6 +478,86 @@ def build_models() -> dict[str, tuple[int, int]]:
         ],
     )
 
+    # 7. Dune Striker Buggy (+Z forward)
+    buggy_body = MeshBuilder()
+    buggy_body.add_box(0.0, 0.48, 0.15, 1.25, 0.34, 2.35, taper_top_x=0.78, taper_top_z=0.88)
+    buggy_body.add_box(0.0, 0.68, -0.75, 1.05, 0.36, 0.72, taper_top_x=0.82, taper_top_z=0.75)
+
+    buggy_cage = MeshBuilder()
+    buggy_cage.add_box(0.0, 0.36, 1.32, 1.38, 0.20, 0.22)
+    buggy_cage.add_box(-0.52, 0.88, -0.10, 0.10, 0.65, 1.35)
+    buggy_cage.add_box(0.52, 0.88, -0.10, 0.10, 0.65, 1.35)
+    buggy_cage.add_box(0.0, 1.20, -0.10, 1.14, 0.10, 0.95)
+
+    buggy_helmet = MeshBuilder()
+    buggy_helmet.add_uv_sphere(0.0, 0.98, -0.05, 0.25, rings=5, sectors=10)
+
+    buggy_exhaust = MeshBuilder()
+    buggy_exhaust.add_cylinder(-0.36, 0.82, -1.16, 0.09, 0.13, 0.48, segments=8, axis="z")
+    buggy_exhaust.add_cylinder(0.36, 0.82, -1.16, 0.09, 0.13, 0.48, segments=8, axis="z")
+
+    stats["car_buggy.glb"] = write_glb(
+        MODELS_DIR / "car_buggy.glb",
+        [
+            {"name": "BodyPaint", "builder": buggy_body, "color": (0.10, 0.75, 0.92, 1.0), "roughness": 0.35},
+            {"name": "RollCage", "builder": buggy_cage, "color": (0.16, 0.19, 0.25, 1.0), "metallic": 0.4, "roughness": 0.5},
+            {"name": "DriverHelmet", "builder": buggy_helmet, "color": (1.0, 0.86, 0.20, 1.0), "roughness": 0.3},
+            {"name": "ExhaustPipes", "builder": buggy_exhaust, "color": (0.80, 0.84, 0.90, 1.0), "metallic": 0.8, "roughness": 0.25},
+        ],
+    )
+
+    # 8. Titan Bruiser Armored Truck (+Z forward)
+    truck_body = MeshBuilder()
+    truck_body.add_box(0.0, 0.62, 0.10, 1.82, 0.56, 2.75, taper_top_x=0.94, taper_top_z=0.96)
+    truck_body.add_box(0.0, 1.06, 0.30, 1.56, 0.52, 1.15, taper_top_x=0.88, taper_top_z=0.86)
+
+    truck_armor = MeshBuilder()
+    truck_armor.add_box(0.0, 0.45, 1.52, 1.92, 0.38, 0.26)
+    truck_armor.add_box(0.0, 0.45, -1.36, 1.86, 0.34, 0.24)
+    truck_armor.add_box(-0.92, 0.55, 0.0, 0.16, 0.30, 2.10)
+    truck_armor.add_box(0.92, 0.55, 0.0, 0.16, 0.30, 2.10)
+
+    truck_glass = MeshBuilder()
+    truck_glass.add_box(0.0, 1.08, 0.84, 1.32, 0.32, 0.14)
+
+    truck_exhaust = MeshBuilder()
+    truck_exhaust.add_cylinder(-0.76, 1.25, -0.35, 0.09, 0.11, 0.72, segments=8, axis="y")
+    truck_exhaust.add_cylinder(0.76, 1.25, -0.35, 0.09, 0.11, 0.72, segments=8, axis="y")
+
+    stats["car_truck.glb"] = write_glb(
+        MODELS_DIR / "car_truck.glb",
+        [
+            {"name": "BodyPaint", "builder": truck_body, "color": (0.98, 0.48, 0.14, 1.0), "roughness": 0.45},
+            {"name": "ArmorBumper", "builder": truck_armor, "color": (0.15, 0.17, 0.22, 1.0), "metallic": 0.5, "roughness": 0.55},
+            {"name": "CabVisor", "builder": truck_glass, "color": (0.22, 0.78, 0.98, 1.0), "roughness": 0.2},
+            {"name": "StackPipes", "builder": truck_exhaust, "color": (0.76, 0.80, 0.86, 1.0), "metallic": 0.85, "roughness": 0.25},
+        ],
+    )
+
+    # 9. Turbo Interceptor Supercar (+Z forward)
+    int_body = MeshBuilder()
+    int_body.add_box(0.0, 0.38, 0.08, 1.66, 0.34, 2.80, taper_top_x=0.80, taper_top_z=0.85)
+    int_body.add_box(-0.78, 0.42, -0.12, 0.36, 0.30, 1.55, taper_top_x=0.75, taper_top_z=0.82)
+    int_body.add_box(0.78, 0.42, -0.12, 0.36, 0.30, 1.55, taper_top_x=0.75, taper_top_z=0.82)
+    int_body.add_box(0.0, 0.72, -1.05, 1.68, 0.08, 0.45)
+
+    int_canopy = MeshBuilder()
+    int_canopy.add_box(0.0, 0.64, -0.05, 0.96, 0.28, 1.25, taper_top_x=0.68, taper_top_z=0.62)
+
+    int_trim = MeshBuilder()
+    int_trim.add_box(0.0, 0.26, 1.46, 1.70, 0.14, 0.24)
+    int_trim.add_box(-0.62, 0.58, -1.05, 0.08, 0.34, 0.32)
+    int_trim.add_box(0.62, 0.58, -1.05, 0.08, 0.34, 0.32)
+
+    stats["car_interceptor.glb"] = write_glb(
+        MODELS_DIR / "car_interceptor.glb",
+        [
+            {"name": "BodyPaint", "builder": int_body, "color": (0.68, 0.32, 0.96, 1.0), "metallic": 0.25, "roughness": 0.3},
+            {"name": "AeroCanopy", "builder": int_canopy, "color": (0.10, 0.14, 0.22, 1.0), "metallic": 0.4, "roughness": 0.2},
+            {"name": "SplitterFins", "builder": int_trim, "color": (0.95, 0.82, 0.22, 1.0), "roughness": 0.35},
+        ],
+    )
+
     return stats
 
 

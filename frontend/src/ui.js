@@ -1,6 +1,7 @@
 import { MATCH_STATES } from './gameManager.js';
 import { POWERUP_CONFIGS } from './powerups.js';
 import { WEAPON_CONFIGS } from './weapons.js';
+import { CAR_CATALOG, PAINT_COLORS } from './cars.js';
 
 function escapeHtml(text) {
   return String(text)
@@ -19,7 +20,8 @@ export class UIManager {
   /**
    * @param {HTMLElement} container
    * @param {{
-   *   onPlay: (playerName: string) => void,
+   *   onPlay: (playerName: string, carType: string, bodyColor: number) => void,
+   *   onLoadoutChange?: (carType: string, bodyColor: number) => void,
    *   onResume: () => void,
    *   onRestart: () => void,
    *   onMainMenu: () => void,
@@ -39,6 +41,9 @@ export class UIManager {
       pointerLock: false,
       playerName: 'Racer',
     };
+
+    this.selectedCarId = CAR_CATALOG[0].id;
+    this.selectedColorHex = PAINT_COLORS[0].hex;
 
     this.killFeed = [];
     this.highScores = [];
@@ -223,17 +228,51 @@ export class UIManager {
   }
 
   _renderSkeleton() {
+    const carCardsHtml = CAR_CATALOG.map(
+      (car, idx) => `
+        <button type="button" class="car-card ${idx === 0 ? 'selected' : ''}" data-car-id="${car.id}">
+          <div class="car-card-title">${escapeHtml(car.name)}</div>
+          <div class="car-card-sub">${escapeHtml(car.tagline)}</div>
+          <div class="car-stats">
+            <div><span>SPD</span><div class="stat-track"><div style="width:${car.uiBars.speed}%"></div></div></div>
+            <div><span>ARM</span><div class="stat-track"><div style="width:${car.uiBars.armor}%"></div></div></div>
+            <div><span>HDL</span><div class="stat-track"><div style="width:${car.uiBars.handling}%"></div></div></div>
+          </div>
+        </button>
+      `
+    ).join('');
+
+    const swatchesHtml = PAINT_COLORS.map(
+      (paint, idx) => `
+        <button
+          type="button"
+          class="paint-swatch ${idx === 0 ? 'selected' : ''}"
+          data-color-hex="${paint.hex}"
+          title="${escapeHtml(paint.label)}"
+          style="background:${paint.css}"
+        ></button>
+      `
+    ).join('');
+
     this.container.innerHTML = `
       <!-- MAIN MENU -->
       <div id="menu-screen" class="overlay-screen interactive">
         <div class="cartoon-card menu-card">
           <div class="logo-badge">SMASH CARS</div>
-          <h1 class="game-title">ARENA</h1>
-          <p class="menu-tagline">3D Cartoon Vehicular Mayhem — 1 vs 4 AI Brawl</p>
+          <h1 class="game-title">ARENA <span class="version-pill">v2.0</span></h1>
+          <p class="menu-tagline">New Cars &amp; Stadium Edition — 1 vs 4 AI Brawl</p>
 
           <div class="name-row">
             <label for="player-name-input">Driver Name</label>
             <input id="player-name-input" type="text" maxlength="16" value="Racer" />
+          </div>
+
+          <div class="garage-section">
+            <div class="garage-header">
+              <span>Select Vehicle</span>
+              <div class="paint-row" id="paint-swatches">${swatchesHtml}</div>
+            </div>
+            <div class="car-grid" id="car-grid">${carCardsHtml}</div>
           </div>
 
           <div class="menu-actions">
@@ -452,7 +491,25 @@ export class UIManager {
     };
 
     this.container.querySelector('#btn-play').addEventListener('click', () => {
-      this.handlers.onPlay(getPlayerName());
+      this.handlers.onPlay(getPlayerName(), this.selectedCarId, this.selectedColorHex);
+    });
+
+    const carButtons = this.container.querySelectorAll('.car-card');
+    carButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectedCarId = btn.dataset.carId || CAR_CATALOG[0].id;
+        carButtons.forEach((b) => b.classList.toggle('selected', b === btn));
+        this.handlers.onLoadoutChange?.(this.selectedCarId, this.selectedColorHex);
+      });
+    });
+
+    const swatchButtons = this.container.querySelectorAll('.paint-swatch');
+    swatchButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectedColorHex = Number(btn.dataset.colorHex) || PAINT_COLORS[0].hex;
+        swatchButtons.forEach((b) => b.classList.toggle('selected', b === btn));
+        this.handlers.onLoadoutChange?.(this.selectedCarId, this.selectedColorHex);
+      });
     });
     this.container.querySelector('#btn-resume').addEventListener('click', () => {
       this.handlers.onResume();

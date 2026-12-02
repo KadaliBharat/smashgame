@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { createKartPhysicsState, stepKartPhysics } from './carPhysics.js';
 import { buildKartVisual, syncKartVisual } from './kartVisual.js';
+import { getCarSpec } from './cars.js';
 import { PLAYER_SPAWN } from './scene.js';
 
 /**
- * Player-controlled kart entity managing driving physics, turret raycast aiming,
- * weapon inventory, power-up timers, and health state.
+ * Player-controlled kart entity managing vehicle loadout, driving physics,
+ * turret raycast aiming, weapon inventory, power-up timers, and health state.
  */
 export class PlayerKart {
   /**
@@ -17,9 +18,18 @@ export class PlayerKart {
     this.name = 'You';
     this.isPlayer = true;
     this.scene = scene;
+    this.assets = assets;
+
+    this.carType = 'racer';
+    this.bodyColor = 0xff3b30;
+    this.carSpec = getCarSpec(this.carType);
 
     this.physics = createKartPhysicsState(PLAYER_SPAWN.x, PLAYER_SPAWN.z, PLAYER_SPAWN.yaw);
-    this.visual = buildKartVisual(assets, { bodyColor: 0xff3b30, showHealthBar: false });
+    this.visual = buildKartVisual(assets, {
+      carType: this.carType,
+      bodyColor: this.bodyColor,
+      showHealthBar: false,
+    });
     scene.add(this.visual.root);
 
     this.aimRaycaster = new THREE.Raycaster();
@@ -29,7 +39,36 @@ export class PlayerKart {
     this.reset();
   }
 
+  /**
+   * Switches the player's selected car model and paint color dynamically.
+   * @param {string} carType
+   * @param {number} bodyColor
+   */
+  setLoadout(carType, bodyColor) {
+    this.carType = carType || 'racer';
+    this.bodyColor = typeof bodyColor === 'number' ? bodyColor : 0xff3b30;
+    this.carSpec = getCarSpec(this.carType);
+
+    if (this.visual?.root) {
+      this.scene.remove(this.visual.root);
+      this.visual.root.traverse((child) => {
+        if (child.isMesh && child.material && !Array.isArray(child.material)) {
+          child.material.dispose();
+        }
+      });
+    }
+
+    this.visual = buildKartVisual(this.assets, {
+      carType: this.carType,
+      bodyColor: this.bodyColor,
+      showHealthBar: false,
+    });
+    this.scene.add(this.visual.root);
+    this.reset();
+  }
+
   reset() {
+    this.carSpec = getCarSpec(this.carType);
     this.physics = createKartPhysicsState(PLAYER_SPAWN.x, PLAYER_SPAWN.z, PLAYER_SPAWN.yaw);
     this.aimYaw = PLAYER_SPAWN.yaw;
     this.aimTarget = {
@@ -41,8 +80,8 @@ export class PlayerKart {
     this.invulnerableTimer = 1.5;
     this.hitFlashTimer = 0;
 
-    this.health = 100;
-    this.maxHealth = 100;
+    this.maxHealth = this.carSpec.maxHealth;
+    this.health = this.maxHealth;
 
     this.weaponType = 'blaster';
     this.weaponAmmo = Infinity;
@@ -65,6 +104,7 @@ export class PlayerKart {
       z: PLAYER_SPAWN.z + Math.cos(PLAYER_SPAWN.yaw) * 20,
     };
     this.alive = true;
+    this.maxHealth = this.carSpec.maxHealth;
     this.health = this.maxHealth;
     this.weaponType = 'blaster';
     this.weaponAmmo = Infinity;
@@ -103,8 +143,13 @@ export class PlayerKart {
       return;
     }
 
-    const speedMultiplier = this.activePowerups.speedBoost > 0 ? 1.32 : 1.0;
-    stepKartPhysics(this.physics, control, dt, { speedMultiplier });
+    const boostBonus = this.activePowerups.speedBoost > 0 ? 1.32 : 1.0;
+    stepKartPhysics(this.physics, control, dt, {
+      speedMultiplier: this.carSpec.speedMultiplier * boostBonus,
+      turnMultiplier: this.carSpec.turnMultiplier,
+      accelMultiplier: this.carSpec.accelMultiplier,
+      boostRegenMultiplier: this.carSpec.boostRegenMultiplier,
+    });
 
     // Compute world turret aim yaw and 3D aim target point
     if (control.isPointerLocked) {

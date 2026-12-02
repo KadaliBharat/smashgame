@@ -54,6 +54,9 @@ export function stepKartPhysics(state, control, dt, modifiers = {}) {
   const brake = Boolean(control.brake);
   const wantsBoost = Boolean(control.boost);
   const speedMultiplier = modifiers.speedMultiplier ?? 1.0;
+  const turnMultiplier = modifiers.turnMultiplier ?? 1.0;
+  const accelMultiplier = modifiers.accelMultiplier ?? 1.0;
+  const boostRegenMultiplier = modifiers.boostRegenMultiplier ?? 1.0;
 
   // Boost energy handling
   const canBoost = wantsBoost && state.boostEnergy > 2 && throttle >= 0 && !brake;
@@ -64,12 +67,12 @@ export function stepKartPhysics(state, control, dt, modifiers = {}) {
   } else {
     state.boostEnergy = Math.min(
       state.maxBoostEnergy,
-      state.boostEnergy + PHYSICS_CONFIG.boostRegenRate * dt
+      state.boostEnergy + PHYSICS_CONFIG.boostRegenRate * boostRegenMultiplier * dt
     );
   }
 
   const boostScale = canBoost ? 1.42 : 1.0;
-  const effectiveMultiplier = speedMultiplier * boostScale;
+  const effectiveMultiplier = speedMultiplier * accelMultiplier * boostScale;
 
   const fwdX = Math.sin(state.yaw);
   const fwdZ = Math.cos(state.yaw);
@@ -88,7 +91,13 @@ export function stepKartPhysics(state, control, dt, modifiers = {}) {
   const turnSign = forwardSpeed >= -0.4 ? 1 : -1;
   const boostTurnScale = canBoost ? 0.88 : 1.0;
   state.yaw +=
-    steer * PHYSICS_CONFIG.turnRate * speedFactor * turnSign * boostTurnScale * dt;
+    steer *
+    PHYSICS_CONFIG.turnRate *
+    turnMultiplier *
+    speedFactor *
+    turnSign *
+    boostTurnScale *
+    dt;
 
   // Recompute basis after yaw update for crisp arcade grip
   const newFwdX = Math.sin(state.yaw);

@@ -29,7 +29,8 @@ async function bootstrap() {
   });
 
   const ui = new UIManager(uiLayer, {
-    onPlay: (playerName) => game.startMatch(playerName),
+    onPlay: (playerName, carType, bodyColor) => game.startMatch(playerName, carType, bodyColor),
+    onLoadoutChange: (carType, bodyColor) => game.setPlayerLoadout(carType, bodyColor),
     onResume: () => game.togglePause(),
     onRestart: () => game.restartMatch(),
     onMainMenu: () => game.returnToMainMenu(),

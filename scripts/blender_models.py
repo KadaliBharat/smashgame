@@ -91,9 +91,27 @@ def create_wheel() -> None:
     export_glb(MODELS_DIR / "kart_wheel.glb")
 
 
+def create_extra_vehicles() -> None:
+    specs = [
+        ("car_buggy.glb", (0.10, 0.75, 0.92, 1.0), (1.25, 2.35, 0.34)),
+        ("car_truck.glb", (0.98, 0.48, 0.14, 1.0), (1.82, 2.75, 0.56)),
+        ("car_interceptor.glb", (0.68, 0.32, 0.96, 1.0), (1.66, 2.80, 0.34)),
+    ]
+    for filename, color, scale in specs:
+        clear_scene()
+        paint = make_material("BodyPaint", color, 0.38)
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.5))
+        body = bpy.context.active_object
+        body.name = "BodyPaint"
+        body.scale = scale
+        body.data.materials.append(paint)
+        export_glb(MODELS_DIR / filename)
+
+
 def main() -> None:
     create_kart_chassis()
     create_wheel()
+    create_extra_vehicles()
     print(f"Exported Blender GLB models to {MODELS_DIR}")
 
 

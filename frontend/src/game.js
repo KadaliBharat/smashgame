@@ -137,9 +137,18 @@ export class SmashCarsGame {
     this.input?.destroy();
   }
 
-  startMatch(playerName = 'Racer') {
+  setPlayerLoadout(carType, bodyColor) {
+    this.audio.unlock();
+    this.audio.playPickup();
+    this.player?.setLoadout(carType, bodyColor);
+  }
+
+  startMatch(playerName = 'Racer', carType = null, bodyColor = null) {
     this.audio.unlock();
     this.playerName = playerName || 'Racer';
+    if (carType || typeof bodyColor === 'number') {
+      this.player.setLoadout(carType || this.player.carType, bodyColor ?? this.player.bodyColor);
+    }
     this.player.name = this.playerName;
 
     this._resetArenaEntities();

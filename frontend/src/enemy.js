@@ -1,6 +1,7 @@
 import { createKartPhysicsState, stepKartPhysics } from './carPhysics.js';
 import { buildKartVisual, syncKartVisual } from './kartVisual.js';
 import { EnemyAIController } from './enemyAI.js';
+import { getCarSpec } from './cars.js';
 import { ARENA_HALF_SIZE } from './scene.js';
 
 /**
@@ -10,17 +11,20 @@ export class EnemyKart {
   /**
    * @param {import('three').Scene} scene
    * @param {any} assets
-   * @param {{ id: string, name: string, color: number, x: number, z: number, yaw: number }} spawnSpec
+   * @param {{ id: string, name: string, carType?: string, color: number, x: number, z: number, yaw: number }} spawnSpec
    * @param {number} index
    */
   constructor(scene, assets, spawnSpec, index) {
     this.id = spawnSpec.id;
     this.name = spawnSpec.name;
+    this.carType = spawnSpec.carType || 'racer';
+    this.carSpec = getCarSpec(this.carType);
     this.color = spawnSpec.color;
     this.isPlayer = false;
     this.spawnSpec = spawnSpec;
 
     this.visual = buildKartVisual(assets, {
+      carType: this.carType,
       bodyColor: spawnSpec.color,
       showHealthBar: true,
     });
@@ -42,8 +46,8 @@ export class EnemyKart {
     this.invulnerableTimer = 1.5;
     this.hitFlashTimer = 0;
 
-    this.health = 100;
-    this.maxHealth = 100;
+    this.maxHealth = this.carSpec.maxHealth;
+    this.health = this.maxHealth;
 
     this.weaponType = 'blaster';
     this.weaponAmmo = Infinity;
@@ -67,6 +71,7 @@ export class EnemyKart {
     );
     this.aimYaw = this.spawnSpec.yaw;
     this.alive = true;
+    this.maxHealth = this.carSpec.maxHealth;
     this.health = this.maxHealth;
     this.weaponType = 'blaster';
     this.weaponAmmo = Infinity;
@@ -122,8 +127,12 @@ export class EnemyKart {
     this.aimYaw = decision.aimYaw;
     this.wantsFire = decision.wantsFire;
 
-    const speedMultiplier = this.activePowerups.speedBoost > 0 ? 1.28 : 0.94;
-    stepKartPhysics(this.physics, decision.control, dt, { speedMultiplier });
+    const boostBonus = this.activePowerups.speedBoost > 0 ? 1.28 : 0.94;
+    stepKartPhysics(this.physics, decision.control, dt, {
+      speedMultiplier: this.carSpec.speedMultiplier * boostBonus,
+      turnMultiplier: this.carSpec.turnMultiplier,
+      accelMultiplier: this.carSpec.accelMultiplier,
+    });
   }
 
   syncVisual(camera, allowInvulnFlash = true) {

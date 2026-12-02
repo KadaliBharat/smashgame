@@ -1,0 +1,101 @@
+export const PAINT_COLORS = Object.freeze([
+  { id: 'crimson', label: 'Crimson', hex: 0xff3b30, css: '#ff3b30' },
+  { id: 'cobalt', label: 'Electric Blue', hex: 0x2563eb, css: '#2563eb' },
+  { id: 'volt', label: 'Volt Yellow', hex: 0xfacc15, css: '#facc15' },
+  { id: 'toxic', label: 'Toxic Green', hex: 0x22c55e, css: '#22c55e' },
+  { id: 'violet', label: 'Neon Purple', hex: 0xa855f7, css: '#a855f7' },
+  { id: 'blaze', label: 'Sunset Orange', hex: 0xff7b24, css: '#ff7b24' },
+]);
+
+export const CAR_CATALOG = Object.freeze([
+  {
+    id: 'racer',
+    name: 'Apex Kart',
+    tagline: 'Balanced Arena All-Rounder',
+    modelKey: 'kartChassis',
+    maxHealth: 100,
+    speedMultiplier: 1.0,
+    turnMultiplier: 1.0,
+    accelMultiplier: 1.0,
+    boostRegenMultiplier: 1.0,
+    wheelScale: 1.0,
+    wheelTrackX: 0.94,
+    wheelBaseZ: 0.88,
+    turretY: 0.86,
+    turretZ: 0.36,
+    headlightX: 0.5,
+    headlightY: 0.56,
+    headlightZ: 1.34,
+    uiBars: { speed: 76, armor: 68, handling: 80 },
+  },
+  {
+    id: 'buggy',
+    name: 'Dune Striker',
+    tagline: 'High-Agility Drift & Roll-Cage Buggy',
+    modelKey: 'carBuggy',
+    maxHealth: 90,
+    speedMultiplier: 1.06,
+    turnMultiplier: 1.16,
+    accelMultiplier: 1.15,
+    boostRegenMultiplier: 1.15,
+    wheelScale: 1.08,
+    wheelTrackX: 0.92,
+    wheelBaseZ: 0.92,
+    turretY: 1.24,
+    turretZ: -0.05,
+    headlightX: 0.44,
+    headlightY: 0.52,
+    headlightZ: 1.32,
+    uiBars: { speed: 84, armor: 52, handling: 96 },
+  },
+  {
+    id: 'truck',
+    name: 'Titan Bruiser',
+    tagline: 'Heavy Armored Ramming Truck (130 HP)',
+    modelKey: 'carTruck',
+    maxHealth: 130,
+    speedMultiplier: 0.94,
+    turnMultiplier: 0.88,
+    accelMultiplier: 0.92,
+    boostRegenMultiplier: 0.9,
+    wheelScale: 1.22,
+    wheelTrackX: 1.04,
+    wheelBaseZ: 0.98,
+    turretY: 1.34,
+    turretZ: -0.35,
+    headlightX: 0.62,
+    headlightY: 0.66,
+    headlightZ: 1.48,
+    uiBars: { speed: 62, armor: 98, handling: 64 },
+  },
+  {
+    id: 'interceptor',
+    name: 'Turbo Interceptor',
+    tagline: 'Top-Speed Wedge Supercar & Fast Nitro',
+    modelKey: 'carInterceptor',
+    maxHealth: 95,
+    speedMultiplier: 1.12,
+    turnMultiplier: 1.04,
+    accelMultiplier: 1.08,
+    boostRegenMultiplier: 1.25,
+    wheelScale: 0.96,
+    wheelTrackX: 0.96,
+    wheelBaseZ: 0.98,
+    turretY: 0.82,
+    turretZ: 0.2,
+    headlightX: 0.58,
+    headlightY: 0.44,
+    headlightZ: 1.44,
+    uiBars: { speed: 98, armor: 60, handling: 85 },
+  },
+]);
+
+const CAR_MAP = new Map(CAR_CATALOG.map((car) => [car.id, car]));
+
+/**
+ * Returns vehicle configuration by ID, defaulting cleanly to Apex Kart.
+ * @param {string} carId
+ */
+export function getCarSpec(carId) {
+  return CAR_MAP.get(carId) || CAR_CATALOG[0];
+}

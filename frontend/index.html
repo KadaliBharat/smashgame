@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smash Cars Arena — 3D Kart Battle</title>
+    <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas" aria-label="Smash Cars Arena 3D Viewport"></canvas>
+
+      <!-- Loading Overlay -->
+      <div id="loading-screen" class="overlay-screen">
+        <div class="cartoon-card loading-card">
+          <div class="logo-badge">SMASH CARS</div>
+          <h1 class="game-title">ARENA</h1>
+          <p id="loading-status" class="loading-status">Booting WebGL 2 Engine...</p>
+          <div class="progress-track">
+            <div id="loading-bar" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <span id="loading-percent" class="loading-percent">0%</span>
+        </div>
+      </div>
+
+      <!-- WebGL Fallback Overlay -->
+      <div id="webgl-fallback" class="overlay-screen hidden" role="alert">
+        <div class="cartoon-card fallback-card">
+          <h2>WebGL 2 Required</h2>
+          <p>
+            Smash Cars Arena requires a WebGL 2 capable browser such as Google Chrome with hardware
+            acceleration enabled.
+          </p>
+          <p class="fallback-hint">
+            Check <code>chrome://settings/system</code> and ensure "Use graphics acceleration when available"
+            is turned on, then reload this page.
+          </p>
+        </div>
+      </div>
+
+      <!-- UI Root populated by ui.js -->
+      <div id="ui-layer"></div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

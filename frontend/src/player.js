@@ -1,0 +1,130 @@
+import * as THREE from 'three';
+import { createKartPhysicsState, stepKartPhysics } from './carPhysics.js';
+import { buildKartVisual, syncKartVisual } from './kartVisual.js';
+import { PLAYER_SPAWN } from './scene.js';
+
+/**
+ * Player-controlled kart entity managing driving physics, turret raycast aiming,
+ * weapon inventory, power-up timers, and health state.
+ */
+export class PlayerKart {
+  /**
+   * @param {THREE.Scene} scene
+   * @param {any} assets
+   */
+  constructor(scene, assets) {
+    this.id = 'player';
+    this.name = 'You';
+    this.isPlayer = true;
+    this.scene = scene;
+
+    this.physics = createKartPhysicsState(PLAYER_SPAWN.x, PLAYER_SPAWN.z, PLAYER_SPAWN.yaw);
+    this.visual = buildKartVisual(assets, { bodyColor: 0xff3b30, showHealthBar: false });
+    scene.add(this.visual.root);
+
+    this.aimRaycaster = new THREE.Raycaster();
+    this.aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.9);
+    this.aimPoint = new THREE.Vector3();
+
+    this.reset();
+  }
+
+  reset() {
+    this.physics = createKartPhysicsState(PLAYER_SPAWN.x, PLAYER_SPAWN.z, PLAYER_SPAWN.yaw);
+    this.aimYaw = PLAYER_SPAWN.yaw;
+    this.alive = true;
+    this.respawnTimer = 0;
+    this.invulnerableTimer = 1.5;
+    this.hitFlashTimer = 0;
+
+    this.health = 100;
+    this.maxHealth = 100;
+
+    this.weaponType = 'blaster';
+    this.weaponAmmo = Infinity;
+    this.fireCooldown = 0;
+
+    this.activePowerups = {
+      speedBoost: 0,
+      shield: 0,
+      weaponUpgrade: 0,
+    };
+
+    syncKartVisual(this.visual, this.physics, this.aimYaw, false, true, false);
+  }
+
+  respawn() {
+    this.physics = createKartPhysicsState(PLAYER_SPAWN.x, PLAYER_SPAWN.z, PLAYER_SPAWN.yaw);
+    this.aimYaw = PLAYER_SPAWN.yaw;
+    this.alive = true;
+    this.health = this.maxHealth;
+    this.weaponType = 'blaster';
+    this.weaponAmmo = Infinity;
+    this.invulnerableTimer = 2.2;
+    this.hitFlashTimer = 0;
+    this.activePowerups.speedBoost = 0;
+    this.activePowerups.shield = 0;
+    this.activePowerups.weaponUpgrade = 0;
+  }
+
+  /**
+   * Updates player driving physics, power-up timers, and mouse turret aim.
+   * @param {ReturnType<import('./input.js').InputController['getControlState']>} control
+   * @param {THREE.Camera} camera
+   * @param {number} dt
+   */
+  update(control, camera, dt) {
+    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    if (this.invulnerableTimer > 0) {
+      this.invulnerableTimer = Math.max(0, this.invulnerableTimer - dt);
+    }
+    if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+
+    for (const key of Object.keys(this.activePowerups)) {
+      if (this.activePowerups[key] > 0) {
+        this.activePowerups[key] = Math.max(0, this.activePowerups[key] - dt);
+      }
+    }
+
+    if (!this.alive) {
+      this.respawnTimer -= dt;
+      if (this.respawnTimer <= 0) {
+        this.respawn();
+      }
+      syncKartVisual(this.visual, this.physics, this.aimYaw, false, false, false);
+      return;
+    }
+
+    const speedMultiplier = this.activePowerups.speedBoost > 0 ? 1.32 : 1.0;
+    stepKartPhysics(this.physics, control, dt, { speedMultiplier });
+
+    // Compute world turret aim yaw
+    if (control.isPointerLocked) {
+      this.aimYaw = this.physics.yaw + control.pointerAimOffset;
+    } else if (camera) {
+      this.aimRaycaster.setFromCamera(control.mouseNdc, camera);
+      const hit = this.aimRaycaster.ray.intersectPlane(this.aimPlane, this.aimPoint);
+      if (hit) {
+        const dx = this.aimPoint.x - this.physics.x;
+        const dz = this.aimPoint.z - this.physics.z;
+        if (dx * dx + dz * dz > 0.25) {
+          this.aimYaw = Math.atan2(dx, dz);
+        }
+      }
+    }
+  }
+
+  syncVisual() {
+    const flash =
+      this.hitFlashTimer > 0 ||
+      (this.invulnerableTimer > 0 && Math.floor(this.invulnerableTimer * 12) % 2 === 0);
+    syncKartVisual(
+      this.visual,
+      this.physics,
+      this.aimYaw,
+      this.activePowerups.shield > 0,
+      this.alive,
+      flash
+    );
+  }
+}

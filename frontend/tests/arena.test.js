@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA_HALF_SIZE, ENEMY_SPAWNS, PICKUP_PADS, PLAYER_SPAWN } from '../src/scene.js';
+import {
+  ARENA_HALF_SIZE,
+  ENEMY_SPAWNS,
+  PICKUP_PADS,
+  PLAYER_SPAWN,
+  TURBO_PADS,
+} from '../src/scene.js';
 import { GameCamera } from '../src/camera.js';
 import { createKartPhysicsState } from '../src/carPhysics.js';
 
@@ -16,15 +22,17 @@ describe('Phase 1 Arena Layout & Camera', () => {
     }
   });
 
-  it('defines weapon and powerup pickup pads inside arena bounds', () => {
+  it('defines weapon, powerup, and turbo boost pads inside arena bounds without spawn overlap', () => {
     const weaponPads = PICKUP_PADS.filter((p) => p.kind === 'weapon');
     const powerupPads = PICKUP_PADS.filter((p) => p.kind === 'powerup');
     expect(weaponPads.length).toBeGreaterThanOrEqual(4);
     expect(powerupPads.length).toBeGreaterThanOrEqual(4);
+    expect(TURBO_PADS.length).toBe(4);
 
-    for (const pad of PICKUP_PADS) {
+    for (const pad of [...PICKUP_PADS, ...TURBO_PADS]) {
       expect(Math.abs(pad.x)).toBeLessThan(ARENA_HALF_SIZE);
       expect(Math.abs(pad.z)).toBeLessThan(ARENA_HALF_SIZE);
+      expect(Math.hypot(pad.x - PLAYER_SPAWN.x, pad.z - PLAYER_SPAWN.z)).toBeGreaterThan(5);
     }
   });
 

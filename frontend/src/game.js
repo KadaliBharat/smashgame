@@ -1,4 +1,10 @@
-import { ARENA_HALF_SIZE, ENEMY_SPAWNS, createArenaScene, loadGameAssets } from './scene.js';
+import {
+  ARENA_HALF_SIZE,
+  ENEMY_SPAWNS,
+  TURBO_PADS,
+  createArenaScene,
+  loadGameAssets,
+} from './scene.js';
 import { GameCamera } from './camera.js';
 import { InputController } from './input.js';
 import { PlayerKart } from './player.js';
@@ -48,6 +54,7 @@ export class SmashCarsGame {
     this.ui = null;
     this.aimReticle = null;
     this.combatFeedback = null;
+    this.turboCooldowns = new Map();
 
     this.playerName = 'Racer';
     this.backendAvailable = false;
@@ -182,6 +189,7 @@ export class SmashCarsGame {
     this.audio.setEnabled(settings.soundEnabled);
     this.audio.setVolume(settings.volume);
     this.arena?.setShadowQuality(settings.shadowQuality);
+    this.arena?.setTheme(settings.arenaTheme);
     this.input?.setPointerLockEnabled(settings.pointerLock);
   }
 
@@ -193,6 +201,7 @@ export class SmashCarsGame {
     this.weaponPickups.reset();
     this.powerups.reset();
     this.scoring.reset(this.allKarts);
+    this.turboCooldowns.clear();
     this.aimReticle?.hide();
     this.combatFeedback?.clear();
   }
@@ -225,10 +234,14 @@ export class SmashCarsGame {
     this.elapsed += dt;
     if (!this.arena) return;
 
-    // Clouds drift in all states
+    // Animate stadium clouds, corner beacons, and turbo boost strips
     for (const prop of this.arena.animatedProps) {
       if (prop.type === 'cloud') {
         prop.object.position.x = prop.baseX + Math.sin(this.elapsed * 0.25 + prop.phase) * 5.0;
+      } else if (prop.type === 'beacon') {
+        prop.object.rotation.y += dt * 2.2;
+      } else if (prop.type === 'boostPad') {
+        prop.material.emissiveIntensity = 0.65 + Math.sin(this.elapsed * 6 + prop.phase) * 0.35;
       }
     }
 
@@ -318,6 +331,32 @@ export class SmashCarsGame {
       if (item.kart.isPlayer) {
         this.audio.playPickup();
         this.ui?.pushKillFeed(`Activated ${item.type}! (+20)`);
+      }
+    }
+
+    // 5b. Arena floor turbo boost strips
+    for (const kart of this.allKarts) {
+      if (!kart.alive) continue;
+      const cd = Math.max(0, (this.turboCooldowns.get(kart.id) || 0) - dt);
+      this.turboCooldowns.set(kart.id, cd);
+      if (cd > 0) continue;
+
+      for (const pad of TURBO_PADS) {
+        if (Math.hypot(kart.physics.x - pad.x, kart.physics.z - pad.z) <= 2.9) {
+          kart.physics.boostEnergy = Math.min(
+            kart.physics.maxBoostEnergy,
+            kart.physics.boostEnergy + 40
+          );
+          kart.physics.vx += pad.dirX * 14;
+          kart.physics.vz += pad.dirZ * 14;
+          kart.activePowerups.speedBoost = Math.max(kart.activePowerups.speedBoost, 1.8);
+          this.turboCooldowns.set(kart.id, 1.6);
+          this.effects.spawnHitSparks(pad.x, 0.35, pad.z, 0x22d3ee);
+          if (kart.isPlayer) {
+            this.audio.playPickup();
+          }
+          break;
+        }
       }
     }
 

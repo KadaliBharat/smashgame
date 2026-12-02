@@ -35,6 +35,7 @@ export class UIManager {
       soundEnabled: true,
       volume: 0.65,
       shadowQuality: 'medium',
+      arenaTheme: 'day',
       pointerLock: false,
       playerName: 'Racer',
     };
@@ -296,6 +297,13 @@ export class UIManager {
               </select>
             </label>
             <label class="setting-item">
+              <span>Arena Theme</span>
+              <select id="set-theme">
+                <option value="day" selected>Sunny Stadium</option>
+                <option value="night">Neon Night</option>
+              </select>
+            </label>
+            <label class="setting-item">
               <span>Pointer Lock Aim</span>
               <input id="set-pointer-lock" type="checkbox" />
             </label>
@@ -491,12 +499,14 @@ export class UIManager {
     const soundCheck = this.container.querySelector('#set-sound');
     const volumeRange = this.container.querySelector('#set-volume');
     const shadowSelect = this.container.querySelector('#set-shadows');
+    const themeSelect = this.container.querySelector('#set-theme');
     const pointerLockCheck = this.container.querySelector('#set-pointer-lock');
 
     const emitSettings = () => {
       this.settings.soundEnabled = soundCheck.checked;
       this.settings.volume = parseFloat(volumeRange.value);
       this.settings.shadowQuality = shadowSelect.value;
+      this.settings.arenaTheme = themeSelect.value;
       this.settings.pointerLock = pointerLockCheck.checked;
       this.handlers.onSettingsChange({ ...this.settings });
     };
@@ -504,6 +514,7 @@ export class UIManager {
     soundCheck.addEventListener('change', emitSettings);
     volumeRange.addEventListener('input', emitSettings);
     shadowSelect.addEventListener('change', emitSettings);
+    themeSelect.addEventListener('change', emitSettings);
     pointerLockCheck.addEventListener('change', emitSettings);
   }
 }

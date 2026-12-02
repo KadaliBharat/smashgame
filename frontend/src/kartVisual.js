@@ -17,11 +17,14 @@ export function buildKartVisual(assets, options) {
 
   // Chassis + Body
   const chassisGroup = new THREE.Group();
-  chassisGroup.position.y = 0.06;
+  chassisGroup.position.y = spec.modelOffsetY ?? 0.06;
   const loadedChassis = assets.models?.[spec.modelKey] || assets.models?.kartChassis;
 
   if (loadedChassis) {
     const clone = loadedChassis.clone();
+    if (spec.modelScale) {
+      clone.scale.setScalar(spec.modelScale);
+    }
     clone.traverse((child) => {
       if (child.isMesh) {
         child.material = child.material.clone();
@@ -37,58 +40,63 @@ export function buildKartVisual(assets, options) {
     });
     chassisGroup.add(clone);
   } else {
+    chassisGroup.position.y = 0.06;
     buildProceduralFallbackChassis(chassisGroup, carType, bodyColor);
   }
 
-  // Twin Cartoon Headlights on front nose (+Z)
-  const headlightMat = new THREE.MeshStandardMaterial({
-    color: 0xfffbeb,
-    emissive: 0xfef08a,
-    emissiveIntensity: 0.9,
-    roughness: 0.2,
-  });
-  const headlightGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.1, 10);
-  headlightGeo.rotateX(Math.PI * 0.5);
+  // Twin Cartoon Headlights on front nose (+Z) for models without baked headlights
+  if (!spec.skipHeadlights) {
+    const headlightMat = new THREE.MeshStandardMaterial({
+      color: 0xfffbeb,
+      emissive: 0xfef08a,
+      emissiveIntensity: 0.9,
+      roughness: 0.2,
+    });
+    const headlightGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.1, 10);
+    headlightGeo.rotateX(Math.PI * 0.5);
 
-  const headlightL = new THREE.Mesh(headlightGeo, headlightMat);
-  headlightL.position.set(-spec.headlightX, spec.headlightY, spec.headlightZ);
-  const headlightR = new THREE.Mesh(headlightGeo, headlightMat);
-  headlightR.position.set(spec.headlightX, spec.headlightY, spec.headlightZ);
-  chassisGroup.add(headlightL, headlightR);
+    const headlightL = new THREE.Mesh(headlightGeo, headlightMat);
+    headlightL.position.set(-spec.headlightX, spec.headlightY, spec.headlightZ);
+    const headlightR = new THREE.Mesh(headlightGeo, headlightMat);
+    headlightR.position.set(spec.headlightX, spec.headlightY, spec.headlightZ);
+    chassisGroup.add(headlightL, headlightR);
+  }
 
   root.add(chassisGroup);
 
-  // Four wheels (front left/right sit inside steering pivots)
-  const wheelY = 0.38 * spec.wheelScale;
-  const wheelCoords = [
-    { x: -spec.wheelTrackX, y: wheelY, z: spec.wheelBaseZ, front: true },
-    { x: spec.wheelTrackX, y: wheelY, z: spec.wheelBaseZ, front: true },
-    { x: -spec.wheelTrackX - 0.02, y: wheelY, z: -spec.wheelBaseZ, front: false },
-    { x: spec.wheelTrackX + 0.02, y: wheelY, z: -spec.wheelBaseZ, front: false },
-  ];
+  // Four wheels (skipped for self-contained models like red-toy-race-car.glb)
   const steerPivots = [];
   const wheelMeshes = [];
+  if (!spec.hasBuiltinWheels) {
+    const wheelY = 0.38 * spec.wheelScale;
+    const wheelCoords = [
+      { x: -spec.wheelTrackX, y: wheelY, z: spec.wheelBaseZ, front: true },
+      { x: spec.wheelTrackX, y: wheelY, z: spec.wheelBaseZ, front: true },
+      { x: -spec.wheelTrackX - 0.02, y: wheelY, z: -spec.wheelBaseZ, front: false },
+      { x: spec.wheelTrackX + 0.02, y: wheelY, z: -spec.wheelBaseZ, front: false },
+    ];
 
-  for (const wc of wheelCoords) {
-    const pivot = new THREE.Group();
-    pivot.position.set(wc.x, wc.y, wc.z);
+    for (const wc of wheelCoords) {
+      const pivot = new THREE.Group();
+      pivot.position.set(wc.x, wc.y, wc.z);
 
-    let wheelObj;
-    if (assets.models?.kartWheel) {
-      wheelObj = assets.models.kartWheel.clone();
-      wheelObj.scale.setScalar(spec.wheelScale);
-    } else {
-      wheelObj = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.38 * spec.wheelScale, 0.38 * spec.wheelScale, 0.34, 12),
-        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 })
-      );
-      wheelObj.rotation.z = Math.PI * 0.5;
+      let wheelObj;
+      if (assets.models?.kartWheel) {
+        wheelObj = assets.models.kartWheel.clone();
+        wheelObj.scale.setScalar(spec.wheelScale);
+      } else {
+        wheelObj = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.38 * spec.wheelScale, 0.38 * spec.wheelScale, 0.34, 12),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 })
+        );
+        wheelObj.rotation.z = Math.PI * 0.5;
+      }
+      pivot.add(wheelObj);
+      root.add(pivot);
+
+      if (wc.front) steerPivots.push(pivot);
+      wheelMeshes.push(wheelObj);
     }
-    pivot.add(wheelObj);
-    root.add(pivot);
-
-    if (wc.front) steerPivots.push(pivot);
-    wheelMeshes.push(wheelObj);
   }
 
   // Rotatable top weapon turret

@@ -11,6 +11,8 @@ describe('Expressive Cartoon Cars Catalog, Loadout & Vehicle Physics', () => {
     const ids = CAR_CATALOG.map((c) => c.id);
     expect(ids).toEqual(['racer', 'bubble', 'buggy', 'truck', 'patrol', 'interceptor']);
 
+    expect(getCarSpec('racer').modelKey).toBe('redToyCar');
+    expect(getCarSpec('racer').hasBuiltinWheels).toBe(true);
     expect(getCarSpec('truck').maxHealth).toBe(130);
     expect(getCarSpec('patrol').maxHealth).toBe(105);
     expect(getCarSpec('unknown-id').id).toBe('racer');

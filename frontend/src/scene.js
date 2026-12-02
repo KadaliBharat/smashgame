@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export const ARENA_HALF_SIZE = 55;
 export const WALL_HEIGHT = 3.4;
-export const ASSET_VERSION = 'v3';
+export const ASSET_VERSION = 'v4';
 
 export const PLAYER_SPAWN = Object.freeze({ x: 0, z: 42, yaw: Math.PI });
 
@@ -59,6 +59,7 @@ export async function loadGameAssets(onProgress = () => {}) {
   const textureLoader = new THREE.TextureLoader();
 
   const modelPaths = {
+    redToyCar: './models/red-toy-race-car.glb',
     kartChassis: './models/kart_chassis.glb',
     carBubble: './models/car_bubble.glb',
     carBuggy: './models/car_buggy.glb',

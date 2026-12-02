@@ -13,6 +13,7 @@ export function buildKartVisual(assets, options) {
   const { bodyColor, carType = 'racer', showHealthBar = false } = options;
   const spec = getCarSpec(carType);
   const root = new THREE.Group();
+  root.scale.setScalar(1.18);
 
   // Chassis + Body
   const chassisGroup = new THREE.Group();

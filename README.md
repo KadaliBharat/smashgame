@@ -154,13 +154,12 @@ cd frontend && npm run dev
 | Input | Action |
 | --- | --- |
 | `W` / `Up Arrow` | Accelerate |
-| `S` / `Down Arrow` | Reverse |
+| `S` / `Down Arrow` | Brake / Reverse |
 | `A` / `Left Arrow` | Turn Left |
 | `D` / `Right Arrow` | Turn Right |
-| `Space` | Brake |
+| `Space` / `Enter` | Fire Weapon Forward |
 | `Shift` | Nitro Speed Boost |
-| `Mouse` | Aim Weapon Turret (Raycast or optional Pointer Lock) |
-| `Left Mouse Button` | Fire Weapon |
+| `B` | Handbrake |
 | `Escape` | Pause / Resume Game |
 
 ## 9. Testing

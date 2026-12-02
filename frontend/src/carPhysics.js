@@ -115,7 +115,10 @@ export function stepKartPhysics(state, control, dt, modifiers = {}) {
   } else if (throttle > 0) {
     forwardSpeed += throttle * PHYSICS_CONFIG.acceleration * effectiveMultiplier * dt;
   } else if (throttle < 0) {
-    forwardSpeed += throttle * PHYSICS_CONFIG.reverseAcceleration * dt;
+    // Brake smoothly before shifting into reverse when moving forward
+    const rate =
+      forwardSpeed > 0.5 ? PHYSICS_CONFIG.brakeDeceleration : PHYSICS_CONFIG.reverseAcceleration;
+    forwardSpeed += throttle * rate * dt;
   } else {
     const drag = PHYSICS_CONFIG.coastDrag * dt;
     if (Math.abs(forwardSpeed) <= drag) {

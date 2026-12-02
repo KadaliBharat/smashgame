@@ -38,7 +38,6 @@ export class UIManager {
       volume: 0.65,
       shadowQuality: 'medium',
       arenaTheme: 'day',
-      pointerLock: false,
       playerName: 'Racer',
     };
 
@@ -259,8 +258,8 @@ export class UIManager {
       <div id="menu-screen" class="overlay-screen interactive">
         <div class="cartoon-card menu-card">
           <div class="logo-badge">SMASH CARS</div>
-          <h1 class="game-title">ARENA <span class="version-pill">v2.0</span></h1>
-          <p class="menu-tagline">New Cars &amp; Stadium Edition — 1 vs 4 AI Brawl</p>
+          <h1 class="game-title">ARENA <span class="version-pill">v3.0</span></h1>
+          <p class="menu-tagline">Cartoon Cars &amp; Forward Fire Edition — 1 vs 4 AI Brawl</p>
 
           <div class="name-row">
             <label for="player-name-input">Driver Name</label>
@@ -296,19 +295,17 @@ export class UIManager {
           <h2>How to Play</h2>
           <div class="controls-grid">
             <div><kbd>W</kbd> / <kbd>↑</kbd></div><div>Accelerate</div>
-            <div><kbd>S</kbd> / <kbd>↓</kbd></div><div>Reverse</div>
+            <div><kbd>S</kbd> / <kbd>↓</kbd></div><div>Brake / Reverse</div>
             <div><kbd>A</kbd> / <kbd>←</kbd></div><div>Turn Left</div>
             <div><kbd>D</kbd> / <kbd>→</kbd></div><div>Turn Right</div>
-            <div><kbd>Space</kbd></div><div>Brake</div>
+            <div><kbd>Space</kbd> / <kbd>Enter</kbd></div><div>Fire Weapon Forward</div>
             <div><kbd>Shift</kbd></div><div>Nitro Speed Boost</div>
-            <div><kbd>Mouse</kbd></div><div>Aim Weapon Turret</div>
-            <div><kbd>Left Click</kbd></div><div>Fire Weapon</div>
             <div><kbd>Esc</kbd></div><div>Pause Game</div>
           </div>
           <p class="modal-tip">
-            Collect glowing mystery crates for <strong>Rockets</strong> and <strong>Bombs</strong>, and grab
-            arena power-ups for <strong>Shields</strong>, <strong>Repair Kits</strong>, <strong>Turbo</strong>,
-            and <strong>Weapon Overdrive</strong>! Outscore all 4 AI karts in 3 minutes to win.
+            Line up enemies in front of your car&apos;s forward laser sight and press
+            <strong>Space</strong> or <strong>Enter</strong> to fire! Collect mystery crates for
+            <strong>Rockets</strong> &amp; <strong>Bombs</strong>, and grab power-ups to outscore all 4 AI cars.
           </p>
           <button id="btn-close-instructions" class="btn-cartoon">Got It!</button>
         </div>
@@ -341,10 +338,6 @@ export class UIManager {
                 <option value="day" selected>Sunny Stadium</option>
                 <option value="night">Neon Night</option>
               </select>
-            </label>
-            <label class="setting-item">
-              <span>Pointer Lock Aim</span>
-              <input id="set-pointer-lock" type="checkbox" />
             </label>
           </div>
           <button id="btn-close-settings" class="btn-cartoon">Save & Close</button>
@@ -557,14 +550,12 @@ export class UIManager {
     const volumeRange = this.container.querySelector('#set-volume');
     const shadowSelect = this.container.querySelector('#set-shadows');
     const themeSelect = this.container.querySelector('#set-theme');
-    const pointerLockCheck = this.container.querySelector('#set-pointer-lock');
 
     const emitSettings = () => {
       this.settings.soundEnabled = soundCheck.checked;
       this.settings.volume = parseFloat(volumeRange.value);
       this.settings.shadowQuality = shadowSelect.value;
       this.settings.arenaTheme = themeSelect.value;
-      this.settings.pointerLock = pointerLockCheck.checked;
       this.handlers.onSettingsChange({ ...this.settings });
     };
 
@@ -572,6 +563,5 @@ export class UIManager {
     volumeRange.addEventListener('input', emitSettings);
     shadowSelect.addEventListener('change', emitSettings);
     themeSelect.addEventListener('change', emitSettings);
-    pointerLockCheck.addEventListener('change', emitSettings);
   }
 }

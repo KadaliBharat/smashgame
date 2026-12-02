@@ -243,10 +243,13 @@ export class SmashCarsGame {
     this.elapsed += dt;
     if (!this.arena) return;
 
-    // Animate stadium clouds, corner beacons, and turbo boost strips
+    // Animate stadium clouds, hot-air balloons, corner beacons, and turbo boost strips
     for (const prop of this.arena.animatedProps) {
       if (prop.type === 'cloud') {
         prop.object.position.x = prop.baseX + Math.sin(this.elapsed * 0.25 + prop.phase) * 5.0;
+      } else if (prop.type === 'balloon') {
+        prop.object.position.y = prop.baseY + Math.sin(this.elapsed * 0.9 + prop.phase) * 1.6;
+        prop.object.rotation.y += dt * 0.2;
       } else if (prop.type === 'beacon') {
         prop.object.rotation.y += dt * 2.2;
       } else if (prop.type === 'boostPad') {
@@ -530,9 +533,7 @@ export class SmashCarsGame {
     if (this.manager.state === MATCH_STATES.MENU) {
       this.gameCamera.updateOrbit(dt);
     } else {
-      const control = this.input.getControlState();
-      const lookOffset = control.isPointerLocked ? control.pointerAimOffset * 0.35 : 0;
-      this.gameCamera.updateFollow(this.player.physics, dt, lookOffset);
+      this.gameCamera.updateFollow(this.player.physics, dt, 0);
     }
 
     this.arena.renderer.render(this.arena.scene, this.gameCamera.camera);

@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { createKartPhysicsState, stepKartPhysics } from './carPhysics.js';
 import { buildKartVisual, syncKartVisual } from './kartVisual.js';
 import { getCarSpec } from './cars.js';
@@ -6,11 +5,11 @@ import { PLAYER_SPAWN } from './scene.js';
 
 /**
  * Player-controlled kart entity managing vehicle loadout, driving physics,
- * turret raycast aiming, weapon inventory, power-up timers, and health state.
+ * forward-facing turret aim, weapon inventory, power-up timers, and health state.
  */
 export class PlayerKart {
   /**
-   * @param {THREE.Scene} scene
+   * @param {import('three').Scene} scene
    * @param {any} assets
    */
   constructor(scene, assets) {
@@ -31,10 +30,6 @@ export class PlayerKart {
       showHealthBar: false,
     });
     scene.add(this.visual.root);
-
-    this.aimRaycaster = new THREE.Raycaster();
-    this.aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.9);
-    this.aimPoint = new THREE.Vector3();
 
     this.reset();
   }
@@ -72,8 +67,8 @@ export class PlayerKart {
     this.physics = createKartPhysicsState(PLAYER_SPAWN.x, PLAYER_SPAWN.z, PLAYER_SPAWN.yaw);
     this.aimYaw = PLAYER_SPAWN.yaw;
     this.aimTarget = {
-      x: PLAYER_SPAWN.x + Math.sin(PLAYER_SPAWN.yaw) * 20,
-      z: PLAYER_SPAWN.z + Math.cos(PLAYER_SPAWN.yaw) * 20,
+      x: PLAYER_SPAWN.x + Math.sin(PLAYER_SPAWN.yaw) * 26,
+      z: PLAYER_SPAWN.z + Math.cos(PLAYER_SPAWN.yaw) * 26,
     };
     this.alive = true;
     this.respawnTimer = 0;
@@ -100,8 +95,8 @@ export class PlayerKart {
     this.physics = createKartPhysicsState(PLAYER_SPAWN.x, PLAYER_SPAWN.z, PLAYER_SPAWN.yaw);
     this.aimYaw = PLAYER_SPAWN.yaw;
     this.aimTarget = {
-      x: PLAYER_SPAWN.x + Math.sin(PLAYER_SPAWN.yaw) * 20,
-      z: PLAYER_SPAWN.z + Math.cos(PLAYER_SPAWN.yaw) * 20,
+      x: PLAYER_SPAWN.x + Math.sin(PLAYER_SPAWN.yaw) * 26,
+      z: PLAYER_SPAWN.z + Math.cos(PLAYER_SPAWN.yaw) * 26,
     };
     this.alive = true;
     this.maxHealth = this.carSpec.maxHealth;
@@ -116,12 +111,12 @@ export class PlayerKart {
   }
 
   /**
-   * Updates player driving physics, power-up timers, and mouse turret aim.
+   * Updates player driving physics, power-up timers, and forward-facing turret aim.
    * @param {ReturnType<import('./input.js').InputController['getControlState']>} control
-   * @param {THREE.Camera} camera
+   * @param {any} _camera
    * @param {number} dt
    */
-  update(control, camera, dt) {
+  update(control, _camera, dt) {
     if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
     if (this.invulnerableTimer > 0) {
       this.invulnerableTimer = Math.max(0, this.invulnerableTimer - dt);
@@ -151,24 +146,10 @@ export class PlayerKart {
       boostRegenMultiplier: this.carSpec.boostRegenMultiplier,
     });
 
-    // Compute world turret aim yaw and 3D aim target point
-    if (control.isPointerLocked) {
-      this.aimYaw = this.physics.yaw + control.pointerAimOffset;
-      this.aimTarget.x = this.physics.x + Math.sin(this.aimYaw) * 24;
-      this.aimTarget.z = this.physics.z + Math.cos(this.aimYaw) * 24;
-    } else if (camera) {
-      this.aimRaycaster.setFromCamera(control.mouseNdc, camera);
-      const hit = this.aimRaycaster.ray.intersectPlane(this.aimPlane, this.aimPoint);
-      if (hit) {
-        this.aimTarget.x = this.aimPoint.x;
-        this.aimTarget.z = this.aimPoint.z;
-        const dx = this.aimPoint.x - this.physics.x;
-        const dz = this.aimPoint.z - this.physics.z;
-        if (dx * dx + dz * dz > 0.25) {
-          this.aimYaw = Math.atan2(dx, dz);
-        }
-      }
-    }
+    // Lock turret aim straight forward in front of the player's car
+    this.aimYaw = this.physics.yaw;
+    this.aimTarget.x = this.physics.x + Math.sin(this.aimYaw) * 28;
+    this.aimTarget.z = this.physics.z + Math.cos(this.aimYaw) * 28;
   }
 
   syncVisual(allowInvulnFlash = true) {

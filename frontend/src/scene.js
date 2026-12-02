@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export const ARENA_HALF_SIZE = 55;
 export const WALL_HEIGHT = 3.4;
+export const ASSET_VERSION = 'v3';
 
 export const PLAYER_SPAWN = Object.freeze({ x: 0, z: 42, yaw: Math.PI });
 
@@ -91,7 +92,7 @@ export async function loadGameAssets(onProgress = () => {}) {
 
   const modelTasks = Object.entries(modelPaths).map(async ([key, url]) => {
     try {
-      const gltf = await gltfLoader.loadAsync(url);
+      const gltf = await gltfLoader.loadAsync(`${url}?v=${ASSET_VERSION}`);
       gltf.scene.traverse((obj) => {
         if (obj.isMesh) {
           obj.castShadow = true;
@@ -108,7 +109,7 @@ export async function loadGameAssets(onProgress = () => {}) {
 
   const textureTasks = Object.entries(texturePaths).map(async ([key, url]) => {
     try {
-      const tex = await textureLoader.loadAsync(url);
+      const tex = await textureLoader.loadAsync(`${url}?v=${ASSET_VERSION}`);
       tex.colorSpace = THREE.SRGBColorSpace;
       textures[key] = tex;
     } catch (err) {
@@ -267,6 +268,23 @@ function buildArenaFloor(parent, floorTexture) {
     road.position.set(seg.x, 0.012, seg.z);
     road.receiveShadow = true;
     parent.add(road);
+  }
+
+  // Colorful quadrant turf markers to visually distinguish arena corners
+  const zoneSpecs = [
+    { x: -27, z: -27, color: 0xf97316 },
+    { x: 27, z: -27, color: 0x3b82f6 },
+    { x: -27, z: 27, color: 0xa855f7 },
+    { x: 27, z: 27, color: 0x22c55e },
+  ];
+  for (const zc of zoneSpecs) {
+    const ringZone = new THREE.Mesh(
+      new THREE.RingGeometry(5.6, 6.6, 24),
+      new THREE.MeshStandardMaterial({ color: zc.color, roughness: 0.5, side: THREE.DoubleSide })
+    );
+    ringZone.rotation.x = -Math.PI / 2;
+    ringZone.position.set(zc.x, 0.016, zc.z);
+    parent.add(ringZone);
   }
 
   // Dashed lane lines along the track loop & cross avenues
@@ -485,9 +503,9 @@ function addTireStack(parent, x, z, height = 2.2) {
 }
 
 function buildArchway(parent, x, z, bannerColor, themeRefs) {
-  const pillarSpan = 13.0;
-  const pillarWidth = 2.2;
-  const pillarHeight = 7.4;
+  const pillarSpan = 17.5;
+  const pillarWidth = 2.1;
+  const pillarHeight = 8.6;
   const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
   const stripeMat = new THREE.MeshStandardMaterial({
     color: bannerColor,
@@ -510,7 +528,7 @@ function buildArchway(parent, x, z, bannerColor, themeRefs) {
     parent.add(col);
 
     const band = new THREE.Mesh(
-      new THREE.BoxGeometry(pillarWidth + 0.25, 0.8, pillarWidth + 0.25),
+      new THREE.BoxGeometry(pillarWidth + 0.25, 0.75, pillarWidth + 0.25),
       stripeMat
     );
     band.position.set(px, 2.2, z);
@@ -518,12 +536,12 @@ function buildArchway(parent, x, z, bannerColor, themeRefs) {
     themeRefs.neonTrim.push(band);
   }
 
-  // Elevated overhead span bridge (high above karts at y = 6.8m)
+  // Sleek high overhead stadium arch (never obscures the camera view)
   const bridge = new THREE.Mesh(
-    new THREE.BoxGeometry(pillarSpan + pillarWidth, 1.7, 2.5),
+    new THREE.BoxGeometry(pillarSpan + pillarWidth, 1.15, 2.0),
     stripeMat
   );
-  bridge.position.set(x, pillarHeight - 0.5, z);
+  bridge.position.set(x, pillarHeight - 0.3, z);
   bridge.castShadow = true;
   parent.add(bridge);
   themeRefs.neonTrim.push(bridge);
@@ -542,9 +560,11 @@ function buildObstacles(parent, barrierModel, themeRefs) {
     { id: 'pillar-sw', x: -15, z: 15, sx: 5.2, sy: 3.1, sz: 5.2, color: 0x3b82f6, kind: 'pillar' },
     { id: 'pillar-se', x: 15, z: 15, sx: 5.2, sy: 3.1, sz: 5.2, color: 0xf97316, kind: 'pillar' },
 
-    // 4 mid-lane barriers
-    { id: 'barrier-n', x: 0, z: -29, sx: 9.2, sy: 2.1, sz: 2.4, color: 0xef4444, kind: 'barrier', rotY: 0 },
-    { id: 'barrier-s', x: 0, z: 29, sx: 9.2, sy: 2.1, sz: 2.4, color: 0xef4444, kind: 'barrier', rotY: 0 },
+    // Flank barriers keeping the central North-South battle highway open
+    { id: 'barrier-nw', x: -18, z: -32, sx: 7.4, sy: 2.1, sz: 2.2, color: 0xef4444, kind: 'barrier', rotY: 0 },
+    { id: 'barrier-ne', x: 18, z: -32, sx: 7.4, sy: 2.1, sz: 2.2, color: 0xef4444, kind: 'barrier', rotY: 0 },
+    { id: 'barrier-sw', x: -18, z: 32, sx: 7.4, sy: 2.1, sz: 2.2, color: 0xef4444, kind: 'barrier', rotY: 0 },
+    { id: 'barrier-se', x: 18, z: 32, sx: 7.4, sy: 2.1, sz: 2.2, color: 0xef4444, kind: 'barrier', rotY: 0 },
     { id: 'barrier-w', x: -29, z: 0, sx: 2.4, sy: 2.1, sz: 9.2, color: 0xef4444, kind: 'barrier', rotY: Math.PI * 0.5 },
     { id: 'barrier-e', x: 29, z: 0, sx: 2.4, sy: 2.1, sz: 9.2, color: 0xef4444, kind: 'barrier', rotY: Math.PI * 0.5 },
 
@@ -754,6 +774,30 @@ function buildDecorations(parent, animatedProps) {
     }
     parent.add(cloud);
     animatedProps.push({ type: 'cloud', object: cloud, baseX: cx, phase: cx * 0.1 });
+  }
+
+  // Cheerful cartoon hot-air balloons hovering around the stadium
+  const balloonSpecs = [
+    [-78, 22, -32, 0xff4d3d],
+    [80, 24, -40, 0xfacc15],
+    [76, 21, 46, 0x38bdf8],
+  ];
+  const basketMat = new THREE.MeshStandardMaterial({ color: 0x7c4a2d, roughness: 0.8 });
+  for (const [bx, by, bz, bColor] of balloonSpecs) {
+    const balloon = new THREE.Group();
+    balloon.position.set(bx, by, bz);
+
+    const envelope = new THREE.Mesh(
+      new THREE.SphereGeometry(4.4, 12, 10),
+      new THREE.MeshStandardMaterial({ color: bColor, roughness: 0.45 })
+    );
+    envelope.scale.y = 1.18;
+    const basket = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 1.8), basketMat);
+    basket.position.y = -6.6;
+    balloon.add(envelope, basket);
+    parent.add(balloon);
+
+    animatedProps.push({ type: 'balloon', object: balloon, baseY: by, phase: bx * 0.05 });
   }
 }
 

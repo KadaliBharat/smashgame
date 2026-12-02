@@ -778,7 +778,7 @@ body,
 
 /* Main Menu v2 Garage & Car Selector */
 .menu-card {
-  max-width: 650px;
+  max-width: 780px;
 }
 
 .version-pill {
@@ -843,8 +843,8 @@ body,
 
 .car-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.55rem;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
 }
 
 .car-card {
@@ -909,7 +909,13 @@ body,
   background: linear-gradient(90deg, #38bdf8, #4ade80);
 }
 
-@media (max-width: 600px) {
+@media (max-width: 760px) {
+  .car-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
   .car-grid {
     grid-template-columns: 1fr;
   }

@@ -358,57 +358,98 @@ def write_glb(
     return total_verts, total_tris
 
 
+def _cartoon_face_specs(
+    eye_y: float,
+    eye_z: float,
+    eye_sep: float,
+    eye_radius: float,
+    mouth_y: float,
+    mouth_z: float,
+    mouth_width: float,
+    iris_color: tuple[float, float, float, float] = (0.14, 0.45, 0.90, 1.0),
+) -> list[dict]:
+    """Builds expressive Pixar-Cars-style windshield eyes and smiling bumper mouth."""
+    eye_whites = MeshBuilder()
+    eye_whites.add_uv_sphere(-eye_sep, eye_y, eye_z, eye_radius, rings=6, sectors=12)
+    eye_whites.add_uv_sphere(eye_sep, eye_y, eye_z, eye_radius, rings=6, sectors=12)
+
+    iris_r = eye_radius * 0.58
+    iris_z = eye_z + eye_radius * 0.62
+    eye_iris = MeshBuilder()
+    eye_iris.add_uv_sphere(-eye_sep, eye_y, iris_z, iris_r, rings=5, sectors=10)
+    eye_iris.add_uv_sphere(eye_sep, eye_y, iris_z, iris_r, rings=5, sectors=10)
+
+    pupil_r = eye_radius * 0.34
+    pupil_z = eye_z + eye_radius * 0.88
+    eye_pupils = MeshBuilder()
+    eye_pupils.add_uv_sphere(-eye_sep, eye_y, pupil_z, pupil_r, rings=4, sectors=8)
+    eye_pupils.add_uv_sphere(eye_sep, eye_y, pupil_z, pupil_r, rings=4, sectors=8)
+
+    mouth_recess = MeshBuilder()
+    mouth_recess.add_box(0.0, mouth_y, mouth_z, mouth_width, 0.22, 0.14)
+
+    smile_teeth = MeshBuilder()
+    smile_teeth.add_box(0.0, mouth_y + 0.02, mouth_z + 0.05, mouth_width * 0.82, 0.12, 0.08)
+
+    return [
+        {"name": "EyeWhites", "builder": eye_whites, "color": (0.98, 0.99, 1.0, 1.0), "roughness": 0.2},
+        {"name": "EyeIris", "builder": eye_iris, "color": iris_color, "roughness": 0.25},
+        {"name": "EyePupils", "builder": eye_pupils, "color": (0.05, 0.06, 0.08, 1.0), "roughness": 0.15},
+        {"name": "MouthFrame", "builder": mouth_recess, "color": (0.12, 0.13, 0.16, 1.0), "roughness": 0.75},
+        {"name": "SmileTeeth", "builder": smile_teeth, "color": (0.97, 0.98, 1.0, 1.0), "roughness": 0.25},
+    ]
+
+
 def build_models() -> dict[str, tuple[int, int]]:
     stats: dict[str, tuple[int, int]] = {}
 
-    # 1. Cartoon Battle Kart Chassis (+Z forward)
+    # 1. Cartoon Coupe Racer (Row 1 Left style, +Z forward)
     body = MeshBuilder()
-    body.add_box(0.0, 0.45, 0.0, 1.55, 0.42, 2.55, taper_top_x=0.88, taper_top_z=0.92)
-    body.add_box(0.0, 0.56, 0.95, 1.25, 0.24, 0.72, taper_top_x=0.78, taper_top_z=0.75)
-    body.add_box(0.0, 0.85, -0.78, 1.48, 0.08, 0.42)
+    body.add_box(0.0, 0.48, 0.0, 1.56, 0.46, 2.48, taper_top_x=0.88, taper_top_z=0.90)
+    body.add_box(0.0, 0.58, 0.85, 1.38, 0.30, 0.78, taper_top_x=0.84, taper_top_z=0.82)
+    body.add_box(0.0, 0.94, -0.22, 1.28, 0.48, 1.24, taper_top_x=0.82, taper_top_z=0.80)
+    body.add_box(0.0, 0.92, -1.04, 1.46, 0.10, 0.40)
 
-    trim = MeshBuilder()
-    trim.add_box(0.0, 0.34, 1.32, 1.62, 0.22, 0.26)
-    trim.add_box(0.0, 0.34, -1.32, 1.56, 0.24, 0.24)
-    trim.add_box(-0.78, 0.42, 0.0, 0.16, 0.24, 1.65)
-    trim.add_box(0.78, 0.42, 0.0, 0.16, 0.24, 1.65)
-    trim.add_box(-0.46, 0.70, -0.82, 0.10, 0.26, 0.14)
-    trim.add_box(0.46, 0.70, -0.82, 0.10, 0.26, 0.14)
+    chrome = MeshBuilder()
+    chrome.add_box(0.0, 0.30, 1.30, 1.66, 0.18, 0.24)
+    chrome.add_box(0.0, 0.30, -1.28, 1.60, 0.18, 0.22)
+    chrome.add_cylinder(-0.34, 0.36, -1.36, 0.09, 0.11, 0.30, segments=8, axis="z")
+    chrome.add_cylinder(0.34, 0.36, -1.36, 0.09, 0.11, 0.30, segments=8, axis="z")
 
-    cockpit = MeshBuilder()
-    cockpit.add_box(0.0, 0.68, -0.10, 0.84, 0.26, 0.90, taper_top_x=0.85, taper_top_z=0.85)
-    cockpit.add_box(0.0, 0.78, -0.42, 0.62, 0.42, 0.18)
-
-    helmet = MeshBuilder()
-    helmet.add_uv_sphere(0.0, 1.02, -0.10, 0.26, rings=5, sectors=10)
-
-    exhaust = MeshBuilder()
-    exhaust.add_cylinder(-0.34, 0.50, -1.38, 0.10, 0.12, 0.36, segments=8, axis="z")
-    exhaust.add_cylinder(0.34, 0.50, -1.38, 0.10, 0.12, 0.36, segments=8, axis="z")
+    glass = MeshBuilder()
+    glass.add_box(0.0, 0.92, 0.35, 1.06, 0.36, 0.16)
+    glass.add_box(0.0, 0.92, -0.22, 1.22, 0.30, 0.82, taper_top_x=0.88, taper_top_z=0.85)
 
     stats["kart_chassis.glb"] = write_glb(
         MODELS_DIR / "kart_chassis.glb",
         [
-            {"name": "BodyPaint", "builder": body, "color": (1.0, 0.27, 0.22, 1.0), "roughness": 0.38},
-            {"name": "BumperTrim", "builder": trim, "color": (0.15, 0.17, 0.22, 1.0), "roughness": 0.65},
-            {"name": "CockpitSeat", "builder": cockpit, "color": (0.20, 0.22, 0.28, 1.0), "roughness": 0.75},
-            {"name": "DriverHelmet", "builder": helmet, "color": (1.0, 0.86, 0.20, 1.0), "roughness": 0.30},
-            {"name": "ExhaustPipes", "builder": exhaust, "color": (0.76, 0.80, 0.86, 1.0), "metallic": 0.8, "roughness": 0.25},
+            {"name": "BodyPaint", "builder": body, "color": (0.94, 0.22, 0.22, 1.0), "roughness": 0.32},
+            {"name": "ChromeBumper", "builder": chrome, "color": (0.85, 0.89, 0.94, 1.0), "metallic": 0.75, "roughness": 0.25},
+            {"name": "SideGlass", "builder": glass, "color": (0.45, 0.82, 0.98, 1.0), "roughness": 0.18},
+            *_cartoon_face_specs(
+                eye_y=0.95, eye_z=0.45, eye_sep=0.28, eye_radius=0.22,
+                mouth_y=0.45, mouth_z=1.24, mouth_width=0.72,
+                iris_color=(0.18, 0.56, 0.28, 1.0),
+            ),
         ],
     )
 
-    # 2. Cartoon Wheel
+    # 2. Cartoon Whitewall & Chrome-Hubcap Wheel
     tire = MeshBuilder()
-    tire.add_cylinder(0.0, 0.0, 0.0, 0.38, 0.38, 0.34, segments=14, axis="x")
+    tire.add_cylinder(0.0, 0.0, 0.0, 0.39, 0.39, 0.34, segments=14, axis="x")
+
+    whitewall = MeshBuilder()
+    whitewall.add_cylinder(0.0, 0.0, 0.0, 0.27, 0.27, 0.36, segments=12, axis="x")
 
     rim = MeshBuilder()
-    rim.add_cylinder(0.0, 0.0, 0.0, 0.21, 0.21, 0.36, segments=10, axis="x")
+    rim.add_cylinder(0.0, 0.0, 0.0, 0.16, 0.16, 0.38, segments=10, axis="x")
 
     stats["kart_wheel.glb"] = write_glb(
         MODELS_DIR / "kart_wheel.glb",
         [
-            {"name": "TireRubber", "builder": tire, "color": (0.12, 0.13, 0.16, 1.0), "roughness": 0.85},
-            {"name": "WheelRim", "builder": rim, "color": (0.95, 0.82, 0.22, 1.0), "metallic": 0.5, "roughness": 0.35},
+            {"name": "TireRubber", "builder": tire, "color": (0.11, 0.12, 0.15, 1.0), "roughness": 0.85},
+            {"name": "WhitewallRing", "builder": whitewall, "color": (0.95, 0.96, 0.98, 1.0), "roughness": 0.45},
+            {"name": "WheelRim", "builder": rim, "color": (0.78, 0.84, 0.90, 1.0), "metallic": 0.75, "roughness": 0.25},
         ],
     )
 
@@ -478,83 +519,161 @@ def build_models() -> dict[str, tuple[int, int]]:
         ],
     )
 
-    # 7. Dune Striker Buggy (+Z forward)
-    buggy_body = MeshBuilder()
-    buggy_body.add_box(0.0, 0.48, 0.15, 1.25, 0.34, 2.35, taper_top_x=0.78, taper_top_z=0.88)
-    buggy_body.add_box(0.0, 0.68, -0.75, 1.05, 0.36, 0.72, taper_top_x=0.82, taper_top_z=0.75)
+    # 7. Scout Hatch (Row 1 Right green/yellow roof & antenna style)
+    hatch_body = MeshBuilder()
+    hatch_body.add_box(0.0, 0.46, 0.0, 1.50, 0.44, 2.38, taper_top_x=0.86, taper_top_z=0.90)
+    hatch_body.add_box(0.0, 0.56, 0.78, 1.30, 0.28, 0.75, taper_top_x=0.82, taper_top_z=0.80)
+    hatch_body.add_box(0.0, 0.90, -0.24, 1.24, 0.44, 1.22, taper_top_x=0.82, taper_top_z=0.82)
+    hatch_body.add_box(0.0, 0.98, -1.02, 1.38, 0.10, 0.36)
 
-    buggy_cage = MeshBuilder()
-    buggy_cage.add_box(0.0, 0.36, 1.32, 1.38, 0.20, 0.22)
-    buggy_cage.add_box(-0.52, 0.88, -0.10, 0.10, 0.65, 1.35)
-    buggy_cage.add_box(0.52, 0.88, -0.10, 0.10, 0.65, 1.35)
-    buggy_cage.add_box(0.0, 1.20, -0.10, 1.14, 0.10, 0.95)
+    hatch_roof = MeshBuilder()
+    hatch_roof.add_box(0.0, 1.15, -0.24, 1.12, 0.12, 1.08, taper_top_x=0.90, taper_top_z=0.88)
 
-    buggy_helmet = MeshBuilder()
-    buggy_helmet.add_uv_sphere(0.0, 0.98, -0.05, 0.25, rings=5, sectors=10)
+    hatch_antenna = MeshBuilder()
+    hatch_antenna.add_cylinder(-0.36, 1.48, -0.58, 0.03, 0.02, 0.58, segments=6, axis="y")
+    hatch_antenna.add_box(0.0, 0.30, 1.22, 1.56, 0.16, 0.22)
 
-    buggy_exhaust = MeshBuilder()
-    buggy_exhaust.add_cylinder(-0.36, 0.82, -1.16, 0.09, 0.13, 0.48, segments=8, axis="z")
-    buggy_exhaust.add_cylinder(0.36, 0.82, -1.16, 0.09, 0.13, 0.48, segments=8, axis="z")
+    hatch_glass = MeshBuilder()
+    hatch_glass.add_box(0.0, 0.88, -0.22, 1.18, 0.28, 0.82, taper_top_x=0.88, taper_top_z=0.84)
 
     stats["car_buggy.glb"] = write_glb(
         MODELS_DIR / "car_buggy.glb",
         [
-            {"name": "BodyPaint", "builder": buggy_body, "color": (0.10, 0.75, 0.92, 1.0), "roughness": 0.35},
-            {"name": "RollCage", "builder": buggy_cage, "color": (0.16, 0.19, 0.25, 1.0), "metallic": 0.4, "roughness": 0.5},
-            {"name": "DriverHelmet", "builder": buggy_helmet, "color": (1.0, 0.86, 0.20, 1.0), "roughness": 0.3},
-            {"name": "ExhaustPipes", "builder": buggy_exhaust, "color": (0.80, 0.84, 0.90, 1.0), "metallic": 0.8, "roughness": 0.25},
+            {"name": "BodyPaint", "builder": hatch_body, "color": (0.20, 0.76, 0.32, 1.0), "roughness": 0.35},
+            {"name": "RoofCap", "builder": hatch_roof, "color": (0.98, 0.82, 0.20, 1.0), "roughness": 0.35},
+            {"name": "BumperTrim", "builder": hatch_antenna, "color": (0.20, 0.24, 0.30, 1.0), "roughness": 0.6},
+            {"name": "SideGlass", "builder": hatch_glass, "color": (0.50, 0.85, 0.98, 1.0), "roughness": 0.2},
+            *_cartoon_face_specs(
+                eye_y=0.92, eye_z=0.38, eye_sep=0.28, eye_radius=0.23,
+                mouth_y=0.44, mouth_z=1.18, mouth_width=0.72,
+                iris_color=(0.16, 0.36, 0.88, 1.0),
+            ),
         ],
     )
 
-    # 8. Titan Bruiser Armored Truck (+Z forward)
+    # 8. Titan Hauler Cartoon Truck (Row 2 Right tall friendly green truck style)
     truck_body = MeshBuilder()
-    truck_body.add_box(0.0, 0.62, 0.10, 1.82, 0.56, 2.75, taper_top_x=0.94, taper_top_z=0.96)
-    truck_body.add_box(0.0, 1.06, 0.30, 1.56, 0.52, 1.15, taper_top_x=0.88, taper_top_z=0.86)
+    truck_body.add_box(0.0, 0.62, 0.05, 1.76, 0.58, 2.68, taper_top_x=0.94, taper_top_z=0.95)
+    truck_body.add_box(0.0, 1.12, 0.26, 1.58, 0.56, 1.24, taper_top_x=0.90, taper_top_z=0.88)
+    truck_body.add_box(0.0, 0.92, -0.82, 1.66, 0.36, 0.92)
 
-    truck_armor = MeshBuilder()
-    truck_armor.add_box(0.0, 0.45, 1.52, 1.92, 0.38, 0.26)
-    truck_armor.add_box(0.0, 0.45, -1.36, 1.86, 0.34, 0.24)
-    truck_armor.add_box(-0.92, 0.55, 0.0, 0.16, 0.30, 2.10)
-    truck_armor.add_box(0.92, 0.55, 0.0, 0.16, 0.30, 2.10)
+    truck_lights = MeshBuilder()
+    truck_lights.add_box(-0.48, 1.44, 0.62, 0.22, 0.14, 0.20)
+    truck_lights.add_box(0.48, 1.44, 0.62, 0.22, 0.14, 0.20)
+
+    truck_chrome = MeshBuilder()
+    truck_chrome.add_box(0.0, 0.36, 1.44, 1.86, 0.22, 0.24)
+    truck_chrome.add_box(0.0, 0.36, -1.32, 1.80, 0.22, 0.22)
 
     truck_glass = MeshBuilder()
-    truck_glass.add_box(0.0, 1.08, 0.84, 1.32, 0.32, 0.14)
-
-    truck_exhaust = MeshBuilder()
-    truck_exhaust.add_cylinder(-0.76, 1.25, -0.35, 0.09, 0.11, 0.72, segments=8, axis="y")
-    truck_exhaust.add_cylinder(0.76, 1.25, -0.35, 0.09, 0.11, 0.72, segments=8, axis="y")
+    truck_glass.add_box(0.0, 1.12, 0.24, 1.52, 0.36, 0.88)
 
     stats["car_truck.glb"] = write_glb(
         MODELS_DIR / "car_truck.glb",
         [
-            {"name": "BodyPaint", "builder": truck_body, "color": (0.98, 0.48, 0.14, 1.0), "roughness": 0.45},
-            {"name": "ArmorBumper", "builder": truck_armor, "color": (0.15, 0.17, 0.22, 1.0), "metallic": 0.5, "roughness": 0.55},
-            {"name": "CabVisor", "builder": truck_glass, "color": (0.22, 0.78, 0.98, 1.0), "roughness": 0.2},
-            {"name": "StackPipes", "builder": truck_exhaust, "color": (0.76, 0.80, 0.86, 1.0), "metallic": 0.85, "roughness": 0.25},
+            {"name": "BodyPaint", "builder": truck_body, "color": (0.28, 0.72, 0.34, 1.0), "roughness": 0.4},
+            {"name": "RoofLights", "builder": truck_lights, "color": (1.0, 0.62, 0.10, 1.0), "roughness": 0.3},
+            {"name": "ChromeBumper", "builder": truck_chrome, "color": (0.86, 0.90, 0.95, 1.0), "metallic": 0.7, "roughness": 0.25},
+            {"name": "SideGlass", "builder": truck_glass, "color": (0.78, 0.56, 0.38, 1.0), "roughness": 0.35},
+            *_cartoon_face_specs(
+                eye_y=1.14, eye_z=0.88, eye_sep=0.33, eye_radius=0.25,
+                mouth_y=0.55, mouth_z=1.38, mouth_width=0.92,
+                iris_color=(0.14, 0.34, 0.84, 1.0),
+            ),
         ],
     )
 
-    # 9. Turbo Interceptor Supercar (+Z forward)
-    int_body = MeshBuilder()
-    int_body.add_box(0.0, 0.38, 0.08, 1.66, 0.34, 2.80, taper_top_x=0.80, taper_top_z=0.85)
-    int_body.add_box(-0.78, 0.42, -0.12, 0.36, 0.30, 1.55, taper_top_x=0.75, taper_top_z=0.82)
-    int_body.add_box(0.78, 0.42, -0.12, 0.36, 0.30, 1.55, taper_top_x=0.75, taper_top_z=0.82)
-    int_body.add_box(0.0, 0.72, -1.05, 1.68, 0.08, 0.45)
+    # 9. Sunny Bubble Micro-Car (Row 1 Center / Row 2 Left cute rounded bubble car)
+    bubble_body = MeshBuilder()
+    bubble_body.add_box(0.0, 0.50, 0.0, 1.48, 0.48, 2.05, taper_top_x=0.82, taper_top_z=0.84)
+    bubble_body.add_box(0.0, 0.92, -0.08, 1.24, 0.52, 1.26, taper_top_x=0.78, taper_top_z=0.76)
 
-    int_canopy = MeshBuilder()
-    int_canopy.add_box(0.0, 0.64, -0.05, 0.96, 0.28, 1.25, taper_top_x=0.68, taper_top_z=0.62)
+    bubble_trim = MeshBuilder()
+    bubble_trim.add_box(0.0, 0.30, 1.08, 1.54, 0.16, 0.20)
+    bubble_trim.add_box(0.0, 0.30, -1.06, 1.50, 0.16, 0.20)
 
-    int_trim = MeshBuilder()
-    int_trim.add_box(0.0, 0.26, 1.46, 1.70, 0.14, 0.24)
-    int_trim.add_box(-0.62, 0.58, -1.05, 0.08, 0.34, 0.32)
-    int_trim.add_box(0.62, 0.58, -1.05, 0.08, 0.34, 0.32)
+    bubble_glass = MeshBuilder()
+    bubble_glass.add_box(0.0, 0.90, -0.10, 1.18, 0.32, 0.78, taper_top_x=0.86, taper_top_z=0.82)
+
+    stats["car_bubble.glb"] = write_glb(
+        MODELS_DIR / "car_bubble.glb",
+        [
+            {"name": "BodyPaint", "builder": bubble_body, "color": (1.0, 0.82, 0.20, 1.0), "roughness": 0.3},
+            {"name": "ChromeBumper", "builder": bubble_trim, "color": (0.88, 0.91, 0.96, 1.0), "metallic": 0.7, "roughness": 0.25},
+            {"name": "SideGlass", "builder": bubble_glass, "color": (0.52, 0.85, 0.98, 1.0), "roughness": 0.2},
+            *_cartoon_face_specs(
+                eye_y=0.96, eye_z=0.52, eye_sep=0.28, eye_radius=0.26,
+                mouth_y=0.45, mouth_z=1.02, mouth_width=0.68,
+                iris_color=(0.35, 0.24, 0.08, 1.0),
+            ),
+        ],
+    )
+
+    # 10. Patrol Cruiser (Row 2 Center / Row 3 Right police car with red & blue siren bar)
+    patrol_body = MeshBuilder()
+    patrol_body.add_box(0.0, 0.46, 0.0, 1.60, 0.44, 2.55, taper_top_x=0.88, taper_top_z=0.90)
+    patrol_body.add_box(0.0, 0.56, 0.86, 1.38, 0.28, 0.80, taper_top_x=0.84, taper_top_z=0.80)
+    patrol_body.add_box(0.0, 0.92, -0.18, 1.28, 0.46, 1.26, taper_top_x=0.82, taper_top_z=0.80)
+
+    patrol_siren_red = MeshBuilder()
+    patrol_siren_red.add_cylinder(-0.30, 1.24, -0.10, 0.14, 0.12, 0.22, segments=10, axis="y")
+
+    patrol_siren_blue = MeshBuilder()
+    patrol_siren_blue.add_cylinder(0.30, 1.24, -0.10, 0.14, 0.12, 0.22, segments=10, axis="y")
+
+    patrol_trim = MeshBuilder()
+    patrol_trim.add_box(0.0, 1.20, -0.10, 0.48, 0.12, 0.22)
+    patrol_trim.add_box(0.0, 0.30, 1.34, 1.66, 0.18, 0.22)
+    patrol_trim.add_box(0.0, 0.30, -1.32, 1.60, 0.18, 0.22)
+
+    patrol_glass = MeshBuilder()
+    patrol_glass.add_box(0.0, 0.90, -0.18, 1.22, 0.28, 0.84, taper_top_x=0.88, taper_top_z=0.84)
+
+    stats["car_patrol.glb"] = write_glb(
+        MODELS_DIR / "car_patrol.glb",
+        [
+            {"name": "BodyPaint", "builder": patrol_body, "color": (0.22, 0.68, 0.94, 1.0), "roughness": 0.32},
+            {"name": "SirenRed", "builder": patrol_siren_red, "color": (0.96, 0.18, 0.18, 1.0), "roughness": 0.2},
+            {"name": "SirenBlue", "builder": patrol_siren_blue, "color": (0.14, 0.42, 0.98, 1.0), "roughness": 0.2},
+            {"name": "ChromeBumper", "builder": patrol_trim, "color": (0.90, 0.93, 0.98, 1.0), "metallic": 0.7, "roughness": 0.25},
+            {"name": "SideGlass", "builder": patrol_glass, "color": (0.50, 0.85, 0.98, 1.0), "roughness": 0.2},
+            *_cartoon_face_specs(
+                eye_y=0.94, eye_z=0.44, eye_sep=0.28, eye_radius=0.22,
+                mouth_y=0.45, mouth_z=1.28, mouth_width=0.76,
+                iris_color=(0.14, 0.22, 0.68, 1.0),
+            ),
+        ],
+    )
+
+    # 11. Cab Rocket Finned Cruiser (Row 3 Center/Left retro finned cab with roof taxi sign)
+    cab_body = MeshBuilder()
+    cab_body.add_box(0.0, 0.48, 0.0, 1.62, 0.46, 2.58, taper_top_x=0.88, taper_top_z=0.92)
+    cab_body.add_box(0.0, 0.92, -0.08, 1.26, 0.46, 1.18, taper_top_x=0.82, taper_top_z=0.80)
+    cab_body.add_box(-0.68, 0.82, -0.92, 0.18, 0.36, 0.68)
+    cab_body.add_box(0.68, 0.82, -0.92, 0.18, 0.36, 0.68)
+
+    cab_sign = MeshBuilder()
+    cab_sign.add_box(0.0, 1.26, 0.06, 0.68, 0.22, 0.24)
+
+    cab_chrome = MeshBuilder()
+    cab_chrome.add_box(0.0, 0.30, 1.35, 1.68, 0.18, 0.24)
+    cab_chrome.add_box(0.0, 0.30, -1.34, 1.64, 0.18, 0.22)
+
+    cab_glass = MeshBuilder()
+    cab_glass.add_box(0.0, 0.90, -0.08, 1.20, 0.28, 0.78, taper_top_x=0.88, taper_top_z=0.84)
 
     stats["car_interceptor.glb"] = write_glb(
         MODELS_DIR / "car_interceptor.glb",
         [
-            {"name": "BodyPaint", "builder": int_body, "color": (0.68, 0.32, 0.96, 1.0), "metallic": 0.25, "roughness": 0.3},
-            {"name": "AeroCanopy", "builder": int_canopy, "color": (0.10, 0.14, 0.22, 1.0), "metallic": 0.4, "roughness": 0.2},
-            {"name": "SplitterFins", "builder": int_trim, "color": (0.95, 0.82, 0.22, 1.0), "roughness": 0.35},
+            {"name": "BodyPaint", "builder": cab_body, "color": (0.24, 0.62, 0.92, 1.0), "roughness": 0.32},
+            {"name": "RoofSign", "builder": cab_sign, "color": (1.0, 0.84, 0.16, 1.0), "roughness": 0.3},
+            {"name": "ChromeBumper", "builder": cab_chrome, "color": (0.86, 0.90, 0.96, 1.0), "metallic": 0.75, "roughness": 0.25},
+            {"name": "SideGlass", "builder": cab_glass, "color": (0.50, 0.85, 0.98, 1.0), "roughness": 0.2},
+            *_cartoon_face_specs(
+                eye_y=0.94, eye_z=0.50, eye_sep=0.28, eye_radius=0.22,
+                mouth_y=0.45, mouth_z=1.28, mouth_width=0.76,
+                iris_color=(0.72, 0.16, 0.16, 1.0),
+            ),
         ],
     )
 

@@ -7,10 +7,10 @@ export const WALL_HEIGHT = 3.4;
 export const PLAYER_SPAWN = Object.freeze({ x: 0, z: 42, yaw: Math.PI });
 
 export const ENEMY_SPAWNS = Object.freeze([
-  { id: 'enemy-1', name: 'Blaze', carType: 'truck', color: 0xff7b24, x: -38, z: -38, yaw: Math.PI * 0.25 },
-  { id: 'enemy-2', name: 'Viper', carType: 'interceptor', color: 0xa855f7, x: 38, z: -38, yaw: -Math.PI * 0.25 },
-  { id: 'enemy-3', name: 'Cobalt', carType: 'buggy', color: 0x06b6d4, x: -40, z: 12, yaw: Math.PI * 0.6 },
-  { id: 'enemy-4', name: 'Volt', carType: 'racer', color: 0xfacc15, x: 40, z: 12, yaw: -Math.PI * 0.6 },
+  { id: 'enemy-1', name: 'Blaze', carType: 'truck', color: 0x22c55e, x: -38, z: -38, yaw: Math.PI * 0.25 },
+  { id: 'enemy-2', name: 'Viper', carType: 'patrol', color: 0x38bdf8, x: 38, z: -38, yaw: -Math.PI * 0.25 },
+  { id: 'enemy-3', name: 'Cobalt', carType: 'buggy', color: 0xff7b24, x: -40, z: 12, yaw: Math.PI * 0.6 },
+  { id: 'enemy-4', name: 'Volt', carType: 'bubble', color: 0xfacc15, x: 40, z: 12, yaw: -Math.PI * 0.6 },
 ]);
 
 export const PICKUP_PADS = Object.freeze([
@@ -59,8 +59,10 @@ export async function loadGameAssets(onProgress = () => {}) {
 
   const modelPaths = {
     kartChassis: './models/kart_chassis.glb',
+    carBubble: './models/car_bubble.glb',
     carBuggy: './models/car_buggy.glb',
     carTruck: './models/car_truck.glb',
+    carPatrol: './models/car_patrol.glb',
     carInterceptor: './models/car_interceptor.glb',
     kartWheel: './models/kart_wheel.glb',
     rocketLauncher: './models/rocket_launcher.glb',

@@ -171,35 +171,34 @@ export function buildKartVisual(assets, options) {
 }
 
 function buildProceduralFallbackChassis(chassisGroup, carType, bodyColor) {
-  const paintMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.4 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
+  const paintMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.35 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35 });
+  const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
+  const pupilMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 });
 
-  if (carType === 'truck') {
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.56, 2.75), paintMat);
-    base.position.y = 0.62;
-    base.castShadow = true;
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.52, 1.15), paintMat);
-    cab.position.set(0, 1.06, 0.3);
-    cab.castShadow = true;
-    chassisGroup.add(base, cab);
-  } else if (carType === 'interceptor') {
-    const wedge = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.34, 2.8), paintMat);
-    wedge.position.y = 0.38;
-    wedge.castShadow = true;
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.28, 1.25), trimMat);
-    canopy.position.set(0, 0.64, -0.05);
-    chassisGroup.add(wedge, canopy);
-  } else {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.45, 2.5), paintMat);
-    body.position.y = 0.48;
-    body.castShadow = true;
-    const helmet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.27, 10, 8),
-      new THREE.MeshStandardMaterial({ color: 0xffd43b, roughness: 0.3 })
-    );
-    helmet.position.set(0, 1.0, -0.1);
-    chassisGroup.add(body, helmet);
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(carType === 'truck' ? 1.76 : 1.54, 0.48, 2.4),
+    paintMat
+  );
+  body.position.y = 0.48;
+  body.castShadow = true;
+
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.48, 1.2), paintMat);
+  cabin.position.set(0, 0.94, -0.15);
+  cabin.castShadow = true;
+
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.18, 0.22), trimMat);
+  bumper.position.set(0, 0.3, 1.26);
+
+  for (const ex of [-0.28, 0.28]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), eyeWhiteMat);
+    eye.position.set(ex, 0.95, 0.46);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), pupilMat);
+    pupil.position.set(ex, 0.95, 0.62);
+    chassisGroup.add(eye, pupil);
   }
+
+  chassisGroup.add(body, cabin, bumper);
 }
 
 /**
@@ -266,6 +265,7 @@ export function syncKartVisual(
   visual.chassisGroup.traverse((child) => {
     if (child.isMesh && child.material && 'emissive' in child.material) {
       if (child.material.color.getHex() === 0xfffbeb) return;
+      if (child.name.includes('Eye') || child.name.includes('Smile')) return;
       child.material.emissive.setHex(flashHit ? 0xffffff : 0x000000);
       child.material.emissiveIntensity = flashHit ? 0.32 : 0;
     }

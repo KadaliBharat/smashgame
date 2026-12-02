@@ -32,7 +32,15 @@ export function buildKartVisual(assets, options) {
           child.name.includes('BodyPaint') ||
           (child.material.name && child.material.name.includes('BodyPaint'));
         if (isBodyPaint) {
-          child.material.color.setHex(bodyColor);
+          child.material = new THREE.MeshPhysicalMaterial({
+            color: bodyColor,
+            roughness: 0.24,
+            metalness: 0.12,
+            clearcoat: 0.78,
+            clearcoatRoughness: 0.14,
+          });
+        } else {
+          child.material.envMapIntensity = 1.1;
         }
         child.castShadow = true;
         child.receiveShadow = true;
@@ -117,6 +125,21 @@ export function buildKartVisual(assets, options) {
     turretPivot.add(barrel);
   }
   root.add(turretPivot);
+
+  // Soft ground contact shadow under every vehicle
+  const contactShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.8, 3.6),
+    new THREE.MeshBasicMaterial({
+      map: assets.textures?.contactShadow || null,
+      color: assets.textures?.contactShadow ? 0xffffff : 0x05080f,
+      transparent: true,
+      opacity: assets.textures?.contactShadow ? 0.9 : 0.35,
+      depthWrite: false,
+    })
+  );
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.032;
+  root.add(contactShadow);
 
   // Boost exhaust flames
   const flameMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });

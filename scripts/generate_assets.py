@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import math
+import random
 import struct
 from pathlib import Path
 from typing import Iterable
@@ -683,54 +684,111 @@ def build_models() -> dict[str, tuple[int, int]]:
 def build_textures() -> list[str]:
     TEXTURES_DIR.mkdir(parents=True, exist_ok=True)
     created: list[str] = []
+    rng = random.Random(42)
 
-    # 1. Cartoon Arena Floor Tile (512x512)
-    floor = Image.new("RGB", (512, 512), (56, 168, 86))
+    # 1. Lush Stadium Mowed Turf (512x512, soft mowed stripes + organic blades)
+    floor = Image.new("RGB", (512, 512), (56, 152, 74))
     draw = ImageDraw.Draw(floor)
-    tile = 128
-    for row in range(4):
-        for col in range(4):
-            x0, y0 = col * tile, row * tile
-            tone = (62, 178, 94) if (row + col) % 2 == 0 else (50, 158, 82)
-            draw.rectangle([x0, y0, x0 + tile - 1, y0 + tile - 1], fill=tone)
-            draw.rectangle(
-                [x0 + 6, y0 + 6, x0 + tile - 7, y0 + tile - 7],
-                outline=(76, 196, 108),
-                width=2,
-            )
+    stripe_w = 64
+    for col in range(8):
+        x0 = col * stripe_w
+        base = (60, 160, 78) if col % 2 == 0 else (52, 144, 68)
+        draw.rectangle([x0, 0, x0 + stripe_w - 1, 511], fill=base)
+    for _ in range(9000):
+        px = rng.randint(0, 511)
+        py = rng.randint(0, 511)
+        delta = rng.randint(-14, 16)
+        r0, g0, b0 = floor.getpixel((px, py))
+        draw.line(
+            [(px, py), (px, min(511, py + rng.randint(1, 3)))],
+            fill=(
+                max(0, min(255, r0 + delta)),
+                max(0, min(255, g0 + delta + 4)),
+                max(0, min(255, b0 + delta)),
+            ),
+        )
     floor.save(TEXTURES_DIR / "arena_floor.png")
     created.append("arena_floor.png")
 
-    # 2. Cartoon Safety Wall Stripes (256x256)
-    wall = Image.new("RGB", (256, 256), (242, 245, 250))
+    # 2. Realistic Race-Track Asphalt (512x512)
+    asphalt = Image.new("RGB", (512, 512), (46, 54, 66))
+    adraw = ImageDraw.Draw(asphalt)
+    for _ in range(18000):
+        px = rng.randint(0, 511)
+        py = rng.randint(0, 511)
+        shade = rng.randint(36, 68)
+        adraw.point((px, py), fill=(shade, shade + 4, shade + 10))
+    for sx in (110, 140, 372, 402):
+        adraw.rectangle([sx, 0, sx + 10, 511], fill=(38, 44, 54))
+    asphalt.save(TEXTURES_DIR / "asphalt_road.png")
+    created.append("asphalt_road.png")
+
+    # 3. Modern Stadium Concrete & Top Safety Chevron Wall (512x512)
+    wall = Image.new("RGB", (512, 512), (206, 214, 226))
     wdraw = ImageDraw.Draw(wall)
-    for x in range(-256, 512, 64):
+    for y in range(120, 512):
+        shade = int(198 - (y - 120) * 0.08)
+        wdraw.line([(0, y), (511, y)], fill=(shade, shade + 6, shade + 14))
+    for _ in range(6000):
+        px = rng.randint(0, 511)
+        py = rng.randint(120, 511)
+        d = rng.randint(-10, 10)
+        r0, g0, b0 = wall.getpixel((px, py))
+        wdraw.point((px, py), fill=(r0 + d, g0 + d, b0 + d))
+    for px in range(0, 512, 128):
+        wdraw.line([(px, 120), (px, 511)], fill=(148, 160, 178), width=3)
+    # Sleek top safety ribbon
+    wdraw.rectangle([0, 0, 511, 118], fill=(241, 245, 249))
+    for x in range(-128, 640, 96):
         wdraw.polygon(
-            [(x, 256), (x + 32, 256), (x + 128, 0), (x + 96, 0)],
-            fill=(235, 62, 54),
+            [(x, 118), (x + 48, 118), (x + 110, 12), (x + 62, 12)],
+            fill=(230, 57, 70),
         )
-    wdraw.rectangle([0, 0, 255, 24], fill=(42, 48, 66))
-    wdraw.rectangle([0, 232, 255, 255], fill=(42, 48, 66))
+    wdraw.rectangle([0, 0, 511, 16], fill=(30, 41, 59))
+    wdraw.rectangle([0, 114, 511, 124], fill=(30, 41, 59))
+    wdraw.rectangle([0, 488, 511, 511], fill=(51, 65, 85))
     wall.save(TEXTURES_DIR / "wall_stripes.png")
     created.append("wall_stripes.png")
 
-    # 3. Mystery Crate Texture (256x256)
-    crate = Image.new("RGB", (256, 256), (246, 172, 44))
+    # 4. Corrugated Industrial Steel Bunker / Container Panel (512x512)
+    steel = Image.new("RGB", (512, 512), (218, 224, 232))
+    sdraw = ImageDraw.Draw(steel)
+    for x in range(0, 512, 32):
+        sdraw.rectangle([x, 0, x + 15, 511], fill=(235, 240, 246))
+        sdraw.rectangle([x + 16, 0, x + 31, 511], fill=(176, 186, 200))
+        sdraw.line([(x + 16, 0), (x + 16, 511)], fill=(138, 148, 164), width=2)
+    sdraw.rectangle([0, 0, 511, 26], fill=(95, 108, 128))
+    sdraw.rectangle([0, 484, 511, 511], fill=(78, 89, 108))
+    sdraw.rectangle([0, 228, 511, 264], fill=(250, 204, 21))
+    steel.save(TEXTURES_DIR / "container_panel.png")
+    created.append("container_panel.png")
+
+    # 5. Mystery Crate Texture (256x256)
+    crate = Image.new("RGB", (256, 256), (242, 168, 48))
     cdraw = ImageDraw.Draw(crate)
-    cdraw.rectangle([0, 0, 255, 255], outline=(112, 62, 20), width=18)
-    cdraw.line([(16, 16), (240, 240)], fill=(138, 78, 28), width=12)
-    cdraw.line([(240, 16), (16, 240)], fill=(138, 78, 28), width=12)
-    cdraw.ellipse([76, 76, 180, 180], fill=(255, 232, 92), outline=(112, 62, 20), width=8)
+    cdraw.rectangle([0, 0, 255, 255], outline=(104, 58, 22), width=18)
+    cdraw.line([(16, 16), (240, 240)], fill=(130, 74, 30), width=12)
+    cdraw.line([(240, 16), (16, 240)], fill=(130, 74, 30), width=12)
+    cdraw.ellipse([76, 76, 180, 180], fill=(255, 232, 92), outline=(104, 58, 22), width=8)
     crate.save(TEXTURES_DIR / "crate_wood.png")
     created.append("crate_wood.png")
 
-    # 4. Pickup / Spawn Pad Texture (256x256)
+    # 6. Pickup / Spawn Pad Texture (256x256)
     pad = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
     pdraw = ImageDraw.Draw(pad)
-    pdraw.ellipse([12, 12, 244, 244], fill=(32, 42, 64, 210), outline=(80, 224, 255, 255), width=12)
-    pdraw.ellipse([48, 48, 208, 208], outline=(255, 220, 64, 230), width=8)
+    pdraw.ellipse([12, 12, 244, 244], fill=(26, 36, 56, 215), outline=(80, 224, 255, 255), width=12)
+    pdraw.ellipse([48, 48, 208, 208], outline=(255, 220, 64, 235), width=8)
     pad.save(TEXTURES_DIR / "hazard_pad.png")
     created.append("hazard_pad.png")
+
+    # 7. Soft Radial Ground Contact Shadow Texture (128x128)
+    shadow = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    sh_draw = ImageDraw.Draw(shadow)
+    for r in range(60, 0, -2):
+        alpha = int(155 * ((1.0 - (r / 60.0)) ** 1.6))
+        sh_draw.ellipse([64 - r, 64 - r, 64 + r, 64 + r], fill=(8, 12, 20, alpha))
+    shadow.save(TEXTURES_DIR / "contact_shadow.png")
+    created.append("contact_shadow.png")
 
     return created
 

@@ -243,13 +243,16 @@ export class SmashCarsGame {
     this.elapsed += dt;
     if (!this.arena) return;
 
-    // Animate stadium clouds, hot-air balloons, corner beacons, and turbo boost strips
+    // Animate stadium clouds, circling blimp, corner beacons, and turbo boost strips
     for (const prop of this.arena.animatedProps) {
       if (prop.type === 'cloud') {
         prop.object.position.x = prop.baseX + Math.sin(this.elapsed * 0.25 + prop.phase) * 5.0;
-      } else if (prop.type === 'balloon') {
-        prop.object.position.y = prop.baseY + Math.sin(this.elapsed * 0.9 + prop.phase) * 1.6;
-        prop.object.rotation.y += dt * 0.2;
+      } else if (prop.type === 'blimp') {
+        const angle = this.elapsed * 0.14;
+        prop.object.position.x = Math.cos(angle) * prop.radius;
+        prop.object.position.z = Math.sin(angle) * prop.radius;
+        prop.object.position.y = prop.height + Math.sin(this.elapsed * 0.7) * 1.2;
+        prop.object.rotation.y = -angle;
       } else if (prop.type === 'beacon') {
         prop.object.rotation.y += dt * 2.2;
       } else if (prop.type === 'boostPad') {
@@ -319,7 +322,11 @@ export class SmashCarsGame {
     }
     for (const enemy of this.enemies) {
       if (enemy.wantsFire) {
-        tryFireWeapon(enemy, this.projectiles);
+        const fired = tryFireWeapon(enemy, this.projectiles);
+        if (fired) {
+          // Pace AI weapon cadence so 1v4 arena combat stays fun and balanced
+          enemy.fireCooldown = Math.max(enemy.fireCooldown, 0.85);
+        }
       }
     }
 

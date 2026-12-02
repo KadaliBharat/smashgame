@@ -1,17 +1,17 @@
 export const KART_RADIUS = 1.55;
 
 export const PHYSICS_CONFIG = Object.freeze({
-  maxForwardSpeed: 28,
-  maxBoostSpeed: 40,
-  maxReverseSpeed: 13.5,
-  acceleration: 44,
-  reverseAcceleration: 26,
-  brakeDeceleration: 58,
-  coastDrag: 3.8,
-  lateralGrip: 9.2,
-  turnRate: 2.75,
-  boostDrainRate: 34,
-  boostRegenRate: 14,
+  maxForwardSpeed: 17.5,
+  maxBoostSpeed: 24.5,
+  maxReverseSpeed: 9.5,
+  acceleration: 20,
+  reverseAcceleration: 15,
+  brakeDeceleration: 38,
+  coastDrag: 5.5,
+  lateralGrip: 10.0,
+  turnRate: 2.35,
+  boostDrainRate: 30,
+  boostRegenRate: 15,
   maxBoostEnergy: 100,
 });
 
@@ -71,7 +71,7 @@ export function stepKartPhysics(state, control, dt, modifiers = {}) {
     );
   }
 
-  const boostScale = canBoost ? 1.42 : 1.0;
+  const boostScale = canBoost ? 1.35 : 1.0;
   const effectiveMultiplier = speedMultiplier * accelMultiplier * boostScale;
 
   const fwdX = Math.sin(state.yaw);
@@ -87,7 +87,7 @@ export function stepKartPhysics(state, control, dt, modifiers = {}) {
   const targetSteerAngle = steer * 0.45;
   state.steerAngle += (targetSteerAngle - state.steerAngle) * Math.min(1, 14 * dt);
 
-  const speedFactor = Math.min(1, Math.abs(forwardSpeed) / 6.5);
+  const speedFactor = Math.min(1, Math.abs(forwardSpeed) / 4.2);
   const turnSign = forwardSpeed >= -0.4 ? 1 : -1;
   const boostTurnScale = canBoost ? 0.88 : 1.0;
   state.yaw +=

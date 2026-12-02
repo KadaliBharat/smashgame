@@ -143,7 +143,7 @@ export class PlayerKart {
       return;
     }
 
-    const boostBonus = this.activePowerups.speedBoost > 0 ? 1.32 : 1.0;
+    const boostBonus = this.activePowerups.speedBoost > 0 ? 1.24 : 1.0;
     stepKartPhysics(this.physics, control, dt, {
       speedMultiplier: this.carSpec.speedMultiplier * boostBonus,
       turnMultiplier: this.carSpec.turnMultiplier,

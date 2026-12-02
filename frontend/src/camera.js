@@ -58,7 +58,7 @@ export class GameCamera {
     const forwardX = Math.sin(camYaw);
     const forwardZ = Math.cos(camYaw);
 
-    const speedRatio = Math.min(Math.abs(t.speed) / 36, 1);
+    const speedRatio = Math.min(Math.abs(t.speed) / 24, 1);
     const distance = 11.5 + speedRatio * 2.2;
     const height = 6.2 + speedRatio * 0.8;
 

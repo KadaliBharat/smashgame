@@ -356,8 +356,8 @@ export class SmashCarsGame {
             kart.physics.maxBoostEnergy,
             kart.physics.boostEnergy + 40
           );
-          kart.physics.vx += pad.dirX * 14;
-          kart.physics.vz += pad.dirZ * 14;
+          kart.physics.vx += pad.dirX * 7.5;
+          kart.physics.vz += pad.dirZ * 7.5;
           kart.activePowerups.speedBoost = Math.max(kart.activePowerups.speedBoost, 1.8);
           this.turboCooldowns.set(kart.id, 1.6);
           this.effects.spawnHitSparks(pad.x, 0.35, pad.z, 0x22d3ee);

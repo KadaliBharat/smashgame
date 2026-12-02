@@ -53,8 +53,8 @@ export function resolveObstacleCollisions(entity, obstacles, restitution = 0.3) 
     const closestX = Math.max(obs.minX, Math.min(entity.x, obs.maxX));
     const closestZ = Math.max(obs.minZ, Math.min(entity.z, obs.maxZ));
 
-    let dx = entity.x - closestX;
-    let dz = entity.z - closestZ;
+    const dx = entity.x - closestX;
+    const dz = entity.z - closestZ;
     const distSq = dx * dx + dz * dz;
 
     if (distSq >= rSq) continue;
@@ -230,7 +230,7 @@ function segmentIntersectsAABB(x1, z1, dx, dz, minX, maxX, minZ, maxZ) {
     if (Math.abs(delta) < 1e-8) {
       if (pMin > 0 || pMax < 0) return null;
     } else {
-      let inv = 1 / delta;
+      const inv = 1 / delta;
       let tNear = pMin * inv;
       let tFar = pMax * inv;
       if (tNear > tFar) {
